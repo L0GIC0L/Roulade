@@ -3,40 +3,39 @@ package io.github.l0gic0l.roulade.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -51,13 +50,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Recording
 import io.github.l0gic0l.roulade.ui.Screen
+import io.github.l0gic0l.roulade.ui.components.Halves
+import io.github.l0gic0l.roulade.ui.expressive.Badge
+import io.github.l0gic0l.roulade.ui.expressive.SectionTitle
+import io.github.l0gic0l.roulade.ui.expressive.ShapeBadge
+import io.github.l0gic0l.roulade.ui.expressive.arriving
+import io.github.l0gic0l.roulade.ui.expressive.pressedStackShape
+import io.github.l0gic0l.roulade.ui.theme.corner
 import java.text.DateFormat
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     val context = LocalContext.current
@@ -70,101 +77,67 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text("Roulade")
-                        Text(
-                            "Motion amplification for structures",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
+            MediumFlexibleTopAppBar(
+                title = { Text("Roulade", fontWeight = FontWeight.Bold) },
+                subtitle = { Text("Motion amplification for structures") },
+                actions = { IconButton(onClick = { vm.screen = Screen.Settings }) { Icon(Icons.Outlined.Settings, "Settings") } },
                 scrollBehavior = scroll,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                ActionCard(
-                    icon = Icons.Outlined.Videocam,
-                    title = "Record with sensors",
-                    text = "Video plus gyroscope, accelerometer and gravity, so shake can be removed. Includes a spirit level.",
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onClick = { vm.screen = Screen.Capture },
-                )
-            }
-            item {
-                ActionCard(
-                    icon = Icons.Outlined.VideoLibrary,
-                    title = "Open a video",
-                    text = "Any clip from your gallery, including slow motion from the camera app (no sensor stabilisation).",
-                    container = MaterialTheme.colorScheme.secondaryContainer,
-                    content = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                )
-            }
-            if (vm.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            item {
-                Text(
-                    "Recordings",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp, start = 4.dp),
-                )
-            }
-            if (vm.recordings.isEmpty()) {
+        Halves(
+            padding, room = 24.dp, gap = 2.dp,
+            first = {
                 item {
-                    Text(
-                        "Clips you record in Roulade appear here with their sensor logs.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
+                    ActionCard(
+                        index = 0,
+                        icon = Icons.Outlined.Videocam,
+                        title = "Record with sensors",
+                        text = "Video plus gyroscope, accelerometer and gravity, so shake can be removed. Includes a spirit level.",
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = { vm.screen = Screen.Capture },
                     )
                 }
-            }
-            items(vm.recordings, key = { it.video.path }) { r ->
-                Card(
-                    onClick = { vm.openRecording(r) },
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    ListItem(
-                        leadingContent = { Icon(Icons.Outlined.Movie, null) },
-                        headlineContent = { Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(r.date)) },
-                        supportingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("%.1f MB".format(r.sizeMb))
-                                if (r.sensors != null) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Icon(Icons.Outlined.Sensors, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Text(" sensor log", color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            Row {
-                                IconButton(onClick = { context.startActivity(vm.shareRecordingIntent(r)) }) {
-                                    Icon(Icons.Outlined.Share, "Share video and sensor CSV")
-                                }
-                                IconButton(onClick = { toDelete = r }) { Icon(Icons.Outlined.Delete, "Delete") }
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                item {
+                    ActionCard(
+                        index = 1,
+                        icon = Icons.Outlined.VideoLibrary,
+                        title = "Open a video",
+                        text = "Any clip from your gallery, including slow motion from the camera app (no sensor stabilisation).",
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     )
                 }
-            }
-            item { TipsCard() }
-        }
+                if (vm.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) }
+            },
+            second = {
+                item {
+                    SectionTitle("Recordings", Modifier.padding(top = 16.dp, bottom = 8.dp))
+                }
+                if (vm.recordings.isEmpty()) {
+                    item {
+                        Text(
+                            "Clips you record in Roulade appear here with their sensor logs.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                        )
+                    }
+                }
+                itemsIndexed(vm.recordings, key = { _, r -> r.video.path }) { i, r ->
+                    RecordingRow(
+                        r, i, vm.recordings.size, Modifier.animateItem().arriving(i + 2),
+                        onOpen = { vm.openRecording(r) },
+                        onShare = { context.startActivity(vm.shareRecordingIntent(r)) },
+                        onDelete = { toDelete = r },
+                    )
+                }
+                item { TipsCard() }
+            },
+        )
     }
 
     toDelete?.let { r ->
@@ -179,23 +152,43 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     }
 }
 
+/** A recording in the stack. Its badge changes shape while it is pressed. */
 @Composable
-private fun ActionCard(
-    icon: ImageVector,
-    title: String,
-    text: String,
-    container: Color,
-    content: Color,
-    onClick: () -> Unit,
-) {
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        modifier = Modifier.fillMaxWidth(),
+private fun RecordingRow(r: Recording, index: Int, count: Int, modifier: Modifier, onOpen: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(onClick = onOpen, interactionSource = interaction, shape = pressedStackShape(index, count, pressed), color = scheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ShapeBadge(Icons.Outlined.Movie, Badge.COOKIE, scheme.primaryContainer, scheme.onPrimaryContainer, active = pressed)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(r.date), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("%.1f MB".format(r.sizeMb), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    if (r.sensors != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.Sensors, null, Modifier.size(16.dp), tint = scheme.primary)
+                        Text(" sensor log", style = MaterialTheme.typography.bodyMedium, color = scheme.primary)
+                    }
+                }
+            }
+            IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share video and sensor CSV") }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete") }
+        }
+    }
+}
+
+/** One of the two ways to start, stacked on each other. */
+@Composable
+private fun ActionCard(index: Int, icon: ImageVector, title: String, text: String, container: Color, content: Color, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(
+        onClick = onClick, interactionSource = interaction, shape = pressedStackShape(index, 2, pressed), color = container, contentColor = content,
+        modifier = Modifier.fillMaxWidth().arriving(index),
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(36.dp))
+            ShapeBadge(icon, Badge.PUFFY, content, container, size = 60.dp, active = pressed)
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge)
@@ -207,7 +200,7 @@ private fun ActionCard(
 
 @Composable
 private fun TipsCard() {
-    OutlinedCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.padding(top = 12.dp)) {
+    OutlinedCard(shape = corner(28.dp), modifier = Modifier.padding(top = 16.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary)

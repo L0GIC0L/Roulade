@@ -31,7 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -68,16 +68,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.l0gic0l.roulade.capture.CaptureController
 import io.github.l0gic0l.roulade.capture.RecordingState
 import io.github.l0gic0l.roulade.capture.SensorRecorder
 import io.github.l0gic0l.roulade.stab.SensorLog
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
+import io.github.l0gic0l.roulade.ui.theme.LocalStatusColors
+import io.github.l0gic0l.roulade.ui.theme.corner
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -111,6 +113,7 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     var supportedFps by remember { mutableStateOf(listOf(30)) }
     var bindKey by remember { mutableIntStateOf(0) }
     val motion = rememberLiveMotion()
+    val status = LocalStatusColors.current
 
     // (Re)bind when the options that need a new camera session change.
     LaunchedEffect(granted, config.fps, config.quality, config.disablePhoneStabilization, bindKey) {
@@ -169,7 +172,7 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     label = { Text("Roll ${"%.1f".format(motion.rollErrorDeg)}°  Tilt ${"%.1f".format(motion.tiltDeg)}°") },
                     leadingIcon = { Icon(Icons.Outlined.Straighten, null, Modifier.size(18.dp)) },
                     colors = AssistChipDefaults.assistChipColors(
-                        containerColor = (if (level) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.9f),
+                        containerColor = (if (level) status.good else MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.9f),
                     ),
                 )
                 val shake = motion.shakeDegPerS
@@ -179,9 +182,9 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     leadingIcon = { Icon(Icons.Outlined.Vibration, null, Modifier.size(18.dp)) },
                     colors = AssistChipDefaults.assistChipColors(
                         containerColor = when {
-                            shake < 0.3f -> MaterialTheme.colorScheme.tertiaryContainer
-                            shake < 2f -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.errorContainer
+                            shake < 0.3f -> status.good
+                            shake < 2f -> status.fair
+                            else -> status.bad
                         }.copy(alpha = 0.9f),
                     ),
                 )
@@ -191,7 +194,7 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shape = corner(28.dp).copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
             ) {
                 Column(
                     Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -295,7 +298,7 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
 @Composable
 private fun LevelOverlay(rollErrorDeg: Float, modifier: Modifier) {
     val ok = abs(rollErrorDeg) < 0.5f
-    val color = if (ok) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.8f)
+    val color = if (ok) LocalStatusColors.current.line else Color.White.copy(alpha = 0.8f)
     Canvas(modifier) {
         val c = Offset(size.width / 2, size.height / 2)
         val half = size.minDimension * 0.3f

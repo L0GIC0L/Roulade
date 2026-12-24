@@ -1,0 +1,205 @@
+package io.github.l0gic0l.roulade.ui
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import io.github.l0gic0l.roulade.data.AccentColor
+import io.github.l0gic0l.roulade.data.Corners
+import io.github.l0gic0l.roulade.data.PaletteStyle
+import io.github.l0gic0l.roulade.data.ThemeMode
+import io.github.l0gic0l.roulade.data.UiPrefs
+import io.github.l0gic0l.roulade.ui.adaptive.Fold
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The whole app on made-up recordings. With -Proborazzi.test.record=true it leaves pictures in src/test/screenshots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
+class AppTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var model: AppViewModel
+
+    private fun open(prefs: UiPrefs = UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false), fold: Fold = Fold()) {
+        writeSampleRecordings(compose.activity.application)
+        model = AppViewModel(compose.activity.application)
+        model.changeLook { prefs }
+        compose.setContent { RouladeApp(model, fold) }
+        compose.waitForIdle()
+    }
+
+    private fun go(text: String) {
+        compose.onAllNodesWithText(text).onFirst().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun settings() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun clip() {
+        compose.runOnUiThread { model.showSampleClip() }
+        compose.waitForIdle()
+    }
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    private fun picture(name: String) = captureScreenRoboImage("src/test/screenshots/$name.png")
+
+    private fun tour(name: String, prefs: UiPrefs) {
+        open(prefs)
+        picture("$name-home")
+        settings()
+        picture("$name-settings")
+        go("Look")
+        picture("$name-look")
+        clip()
+        picture("$name-analyze")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Frequency finder"))
+        compose.waitForIdle()
+        picture("$name-finder")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Output"))
+        compose.waitForIdle()
+        picture("$name-output")
+        compose.runOnUiThread { model.showSampleProgress(); model.screen = Screen.Processing }
+        compose.waitForIdle()
+        picture("$name-processing")
+    }
+
+    @Test fun light() = tour("light", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false))
+
+    @Test fun dark() = tour("dark", UiPrefs(theme = ThemeMode.DARK, dynamicColor = false))
+
+    @Test fun ownColors() = tour("own", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false, accent = AccentColor.AMBER))
+
+    @Test fun another() = tour("another", UiPrefs(theme = ThemeMode.DARK, dynamicColor = false, pureBlack = true, accent = AccentColor.TEAL, palette = PaletteStyle.PLAYFUL, corners = Corners.SHARP))
+
+    @Test
+    fun aChoiceAndASwitchChangeTheAnalysis() {
+        open()
+        clip()
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Output"))
+        go("1080p")
+        assertEquals(1080, model.settings.shortSide)
+        val before = model.settings.grayscale
+        go("Black & white")
+        assertEquals(!before, model.settings.grayscale)
+    }
+
+    @Test
+    fun settingsChangeTheLookAndAreKept() {
+        open()
+        settings()
+        go("Look")
+        compose.onNodeWithText("Dark").performScrollTo().performClick()
+        compose.onNodeWithText("Sharp").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(ThemeMode.DARK, model.look.theme)
+        assertEquals(Corners.SHARP, model.look.corners)
+        // As after the app was closed.
+        assertEquals(model.look, AppViewModel(compose.activity.application).look)
+    }
+
+    @Test
+    fun accentsWaitForDynamicColorToGoOff() {
+        open(UiPrefs(theme = ThemeMode.LIGHT))
+        settings()
+        go("Look")
+        compose.onNodeWithContentDescription("Roulade").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Dynamic color").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Roulade").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(AccentColor.AMBER, model.look.accent)
+    }
+
+    @Test
+    fun theSearchFindsARecordingOption() {
+        open()
+        settings()
+        go("Search settings")
+        compose.onNode(hasSetTextAction()).performTextInput("resolution")
+        go("4K")
+        assertEquals("UHD", model.captureConfig.quality)
+        picture("light-search")
+    }
+
+    @Test
+    fun resetKeepsRecordingsAndClipSettings() {
+        open()
+        model.updateSettings(model.settings.copy(alpha = 42f))
+        settings()
+        go("About and reset")
+        go("Reset settings")
+        compose.onNodeWithText("Reset").performClick()
+        compose.waitForIdle()
+        assertEquals(UiPrefs(), model.look)
+        assertEquals(42f, model.settings.alpha)
+        assertEquals(2, model.recordings.size)
+    }
+
+    @Test
+    fun backGoesThroughSettingsToTheHomeScreen() {
+        open()
+        settings()
+        go("Recording")
+        picture("light-recording")
+        back()
+        compose.onNodeWithText("Search settings").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("Record with sensors").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w841dp-h701dp-xhdpi")
+    fun cardsKeepClearOfAHingeInTheMiddle() {
+        // 841 dp at two pixels each, with a hinge of 20 pixels.
+        val hinge = Rect(831f, 0f, 851f, 1402f)
+        open(fold = Fold(book = true, hinge = hinge))
+        val left = compose.onNodeWithText("Open a video").fetchSemanticsNode().boundsInWindow
+        val right = compose.onNodeWithText("Recordings").fetchSemanticsNode().boundsInWindow
+        assertTrue("$left", left.right <= hinge.left)
+        assertTrue("$right", right.left >= hinge.right)
+        picture("book-home")
+        clip()
+        picture("book-analyze")
+    }
+
+    @Test
+    @Config(qualifiers = "w701dp-h841dp-xhdpi")
+    fun settingsKeepClearOfAHingeAcross() {
+        val hinge = Rect(0f, 831f, 1402f, 851f)
+        open(fold = Fold(tabletop = true, hinge = hinge))
+        settings()
+        go("Look")
+        val rows = compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().maxOf { it.boundsInWindow.top }
+        assertTrue("$rows", rows >= hinge.bottom)
+        picture("tabletop-look")
+    }
+}

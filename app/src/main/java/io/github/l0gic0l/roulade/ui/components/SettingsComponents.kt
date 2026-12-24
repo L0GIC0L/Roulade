@@ -9,20 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,13 +29,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
+import io.github.l0gic0l.roulade.ui.expressive.Badge
+import io.github.l0gic0l.roulade.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.roulade.ui.expressive.ShapeBadge
+import io.github.l0gic0l.roulade.ui.theme.corner
 
-/** A titled group of settings on an elevated card, with a tonal icon badge. */
+/** A titled group of settings on a card, with its icon on one of Material's expressive shapes. */
 @Composable
 fun SettingsSection(
     title: String,
@@ -46,19 +48,13 @@ fun SettingsSection(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ElevatedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+    Surface(Modifier.fillMaxWidth(), shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Icon(
-                        icon, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(10.dp).size(22.dp),
-                    )
-                }
+                ShapeBadge(icon, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(title, style = MaterialTheme.typography.titleLarge)
                     subtitle?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -105,16 +101,25 @@ fun SwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = subtitle?.let { { Text(it) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) },
-        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        modifier = Modifier.padding(horizontal = 0.dp),
-    )
+    // The whole row toggles, as in Android's Settings, so the label is a target too.
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange).padding(vertical = 4.dp).alpha(if (enabled) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Hint(it) }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            thumbContent = if (checked) ({ Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) else null,
+        )
+    }
 }
 
-/** Single choice from a few options, as a Material 3 segmented button row. */
+/** Single choice from a few options, as Material's connected button group. */
 @Composable
 fun <T> ChoiceRow(
     label: String?,
@@ -127,17 +132,7 @@ fun <T> ChoiceRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         label?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == selected,
-                    onClick = { onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    enabled = enabled,
-                    label = { Text(labelOf(option), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
+        ConnectedChoice(options.map(labelOf), options.indexOf(selected), enabled = { enabled }) { onSelect(options[it]) }
         hint?.let { Hint(it) }
     }
 }

@@ -31,9 +31,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -52,17 +53,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
 import io.github.l0gic0l.roulade.ui.components.ChoiceRow
+import io.github.l0gic0l.roulade.ui.expressive.RollingText
+import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
+import io.github.l0gic0l.roulade.ui.theme.corner
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProcessingScreen(vm: AppViewModel) {
     val view = LocalView.current
@@ -71,20 +79,25 @@ fun ProcessingScreen(vm: AppViewModel) {
         onDispose { view.keepScreenOn = false }
     }
     BackHandler { /* Use Cancel. */ }
-    Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Processing") }) }) { padding ->
+    val moving = decorativeMotion()
+    Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Processing", fontWeight = FontWeight.Bold) }) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
+                val stroke = Stroke(with(LocalDensity.current) { 12.dp.toPx() }, cap = StrokeCap.Round)
+                CircularWavyProgressIndicator(
                     progress = { vm.progress },
-                    modifier = Modifier.size(180.dp),
-                    strokeWidth = 12.dp,
+                    modifier = Modifier.size(200.dp),
+                    stroke = stroke,
+                    trackStroke = stroke,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    amplitude = { if (moving && it in 0.05f..0.95f) 1f else 0f },
+                    wavelength = 36.dp,
                 )
-                Text("${(vm.progress * 100).roundToInt()}%", style = MaterialTheme.typography.displaySmall)
+                RollingText("${(vm.progress * 100).roundToInt()}%", style = MaterialTheme.typography.displaySmall)
             }
             Spacer(Modifier.height(28.dp))
             Text(vm.stage, style = MaterialTheme.typography.titleLarge)
@@ -123,7 +136,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Result") },
+                title = { Text("Result", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { vm.screen = Screen.Analyze }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings")
@@ -156,7 +169,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 report.height.toFloat() / report.width
             }
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = corner(28.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -184,7 +197,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 }
             }
             report?.let { r ->
-                ElevatedCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary)
