@@ -7,11 +7,13 @@ on Android 12+).
 
 ## Getting the APK
 
-Every push and pull request is built by GitHub Actions (**Actions → Android build → run →
-Artifacts → `roulade-apk`**). Pushing a tag such as `v0.2.0` also publishes the APK as a
-GitHub Release. The APK installs on Android 10 or newer.
+Download `roulade-(version).apk` from the [latest release](../../releases/latest). It installs on Android 10 or
+newer.
 
-**Signing.** Without secrets, CI signs with a throwaway debug key. That installs fine, but
+For a test build: every push and pull request is built by GitHub Actions (**Actions → Android build → run →
+Artifacts → `roulade-apk`**).
+
+**Signing of test builds.** Without secrets, CI signs with a throwaway debug key. That installs fine, but
 a later build can't update it (uninstall first). For a stable signature, add these
 repository secrets:
 
@@ -23,6 +25,14 @@ repository secrets:
 | `ROULADE_KEY_PASSWORD` | key password |
 
 Create a keystore with `keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 4096 -validity 10000 -alias roulade`.
+Releases do not use these secrets, only `RELEASE_KEY`.
+
+## Releasing
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and write what is new to
+`fastlane/metadata/android/en-US/changelogs/(versionCode).txt`. Once that is merged into `main`, the workflow Release
+tests, builds, signs and publishes it. Changes that leave the version alone release nothing. The secret `RELEASE_KEY`
+holds the signing key in Base64. Without it, or with another key than the latest release has, nothing is published.
 
 ## Workflow
 
