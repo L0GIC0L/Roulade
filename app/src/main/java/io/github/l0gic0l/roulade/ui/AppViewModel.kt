@@ -2,6 +2,7 @@ package io.github.l0gic0l.roulade.ui
 
 import android.app.Application
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -17,6 +18,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
 import io.github.l0gic0l.roulade.analysis.BandPreset
 import io.github.l0gic0l.roulade.capture.CaptureConfig
+import io.github.l0gic0l.roulade.data.LookStore
+import io.github.l0gic0l.roulade.data.UiPrefs
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
 import io.github.l0gic0l.roulade.video.AmplifyReport
@@ -24,17 +27,17 @@ import io.github.l0gic0l.roulade.video.Clip
 import io.github.l0gic0l.roulade.video.FrequencyScanner
 import io.github.l0gic0l.roulade.video.VideoAmplifier
 import io.github.l0gic0l.roulade.video.VideoInfo
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-enum class Screen { Home, Capture, Analyze, Processing, Result }
+enum class Screen { Home, Capture, Analyze, Processing, Result, Settings }
 
 /** A video recorded in Roulade, listed on the home screen. */
 class Recording(val video: File, val sensors: File?) {
@@ -49,6 +52,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf(Screen.Home)
     var error by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null)
+
+    private val lookStore = LookStore(app.getSharedPreferences("look", Context.MODE_PRIVATE))
+
+    /** The look and motion chosen in Settings. */
+    var look by mutableStateOf(lookStore.load())
+        private set
+
+    fun changeLook(change: UiPrefs.() -> UiPrefs) {
+        look = look.change()
+        lookStore.save(look)
+    }
 
     // Settings
     var settings by mutableStateOf(store.loadAnalysis())

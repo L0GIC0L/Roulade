@@ -46,7 +46,7 @@ holds the signing key in Base64. Without it, or with another key than the latest
    amplification, stabilisation, timing and output, then tap **Amplify**.
 3. **Review.** Toggle Result/Original, read the run summary, then save to Movies/Roulade or share.
 
-## Settings
+## Settings of a clip
 
 | Group | Setting | What it does |
 | --- | --- | --- |
@@ -72,7 +72,16 @@ holds the signing key in Base64. Without it, or with another key than the latest
 | Output | View | Amplified, Side by side, Motion only (grey except where things move), Heatmap (where in-band motion is strongest) |
 | | Black & white, Resolution, Quality | 480p/720p/1080p; bit rate |
 
-Settings are remembered between launches.
+They are remembered between launches.
+
+## Settings of the app
+
+The gear on the home screen opens them. They can be searched.
+
+- **Look:** light, dark or pure black; colors from the wallpaper (Android 12 and later), Roulade's own amber, ten accents, or any
+  hue of your own; four palettes, three levels of contrast and four corner sizes.
+- **Motion:** springs that bounce or glide, their speed, and **Reduce motion**.
+- **Recording:** frame rate, resolution, and what stays locked while recording. The camera screen has the same choices.
 
 ## How it works
 
@@ -114,10 +123,10 @@ are found by local maxima and refined by parabolic interpolation.
 
 ## Building
 
-Requires JDK 17+ and the Android SDK (API 36). Open in Android Studio, or:
+Requires JDK 17+ and the Android SDK (API 37). Open in Android Studio, or:
 
 ```sh
-./gradlew testDebugUnitTest          # DSP and stabiliser unit tests (JVM)
+./gradlew testDebugUnitTest          # DSP, stabiliser and screen tests (JVM)
 ./gradlew assembleRelease            # minified APK at app/build/outputs/apk/release/
 ./gradlew connectedDebugAndroidTest  # end-to-end test on a phone or emulator
 ```
@@ -132,6 +141,6 @@ app/src/main/java/io/github/l0gic0l/roulade/
   capture/   CameraX recording with sensor logging
   analysis/  Settings model and presets
   ui/        Compose screens (home, capture, analysis, processing, result), theme, components
-app/src/test/        JVM unit tests
+app/src/test/        JVM unit tests and screen tests (-Proborazzi.test.record=true saves pictures)
 app/src/androidTest/ End-to-end test on a synthetic clip (tools/make_test_clip.py)
 ```

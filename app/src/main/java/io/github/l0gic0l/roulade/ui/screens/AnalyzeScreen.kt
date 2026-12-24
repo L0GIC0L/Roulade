@@ -4,10 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -31,21 +29,22 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -62,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
@@ -72,17 +72,20 @@ import io.github.l0gic0l.roulade.analysis.ViewMode
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
 import io.github.l0gic0l.roulade.ui.components.ChoiceRow
+import io.github.l0gic0l.roulade.ui.components.Halves
 import io.github.l0gic0l.roulade.ui.components.Hint
 import io.github.l0gic0l.roulade.ui.components.NumberField
 import io.github.l0gic0l.roulade.ui.components.SettingsSection
 import io.github.l0gic0l.roulade.ui.components.SliderRow
 import io.github.l0gic0l.roulade.ui.components.SpectrumChart
 import io.github.l0gic0l.roulade.ui.components.SwitchRow
+import io.github.l0gic0l.roulade.ui.expressive.arriving
+import io.github.l0gic0l.roulade.ui.theme.corner
 import io.github.l0gic0l.roulade.video.outputSize
 import kotlin.math.PI
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     val clip = vm.clip ?: return
@@ -94,8 +97,8 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(clip.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            MediumFlexibleTopAppBar(
+                title = { Text(clip.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = { vm.screen = Screen.Home }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -115,27 +118,25 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item { ClipCard(vm) }
-            if (problem != null) {
-                item {
-                    Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        Halves(
+            padding, room = 96.dp, gap = 14.dp,
+            first = {
+                item { Box(Modifier.arriving(0)) { ClipCard(vm) } }
+                if (problem != null) {
+                    item {
+                        Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
-            }
-            item { BandSection(vm, s) }
-            item { FinderSection(vm, s) }
-            item { AmplificationSection(vm, s) }
-            item { StabilizationSection(vm, s) }
-            item { TimingSection(vm, s) }
-            item { OutputSection(vm, s) }
-        }
+                item { Box(Modifier.arriving(1)) { BandSection(vm, s) } }
+                item { Box(Modifier.arriving(2)) { FinderSection(vm, s) } }
+            },
+            second = {
+                item { Box(Modifier.arriving(3)) { AmplificationSection(vm, s) } }
+                item { Box(Modifier.arriving(4)) { StabilizationSection(vm, s) } }
+                item { Box(Modifier.arriving(5)) { TimingSection(vm, s) } }
+                item { Box(Modifier.arriving(6)) { OutputSection(vm, s) } }
+            },
+        )
     }
 }
 
@@ -144,13 +145,13 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
 private fun ClipCard(vm: AppViewModel) {
     val clip = vm.clip ?: return
     val info = clip.info
-    ElevatedCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             vm.thumbnail?.let {
                 Image(
                     it.asImageBitmap(), "First frame",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(20.dp)),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(corner(20.dp)),
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
