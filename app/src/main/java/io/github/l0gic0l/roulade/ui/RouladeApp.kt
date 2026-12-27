@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Exposure
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.l0gic0l.roulade.ui.adaptive.Fold
 import io.github.l0gic0l.roulade.ui.adaptive.rememberFold
+import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
 import io.github.l0gic0l.roulade.ui.screens.AnalyzeScreen
 import io.github.l0gic0l.roulade.ui.screens.CaptureScreen
 import io.github.l0gic0l.roulade.ui.screens.HomeScreen
@@ -53,11 +56,20 @@ private fun Screens(vm: AppViewModel) {
     /** The page of Settings that is open, if any. */
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
-    // The camera and the videos are on surfaces of their own, which would not follow a slide.
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val moving = decorativeMotion()
     // The home screen keeps its place while another one is open.
     val places = rememberSaveableStateHolder()
-    AnimatedContent(targetState = vm.screen, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "screen") { screen ->
+    AnimatedContent(targetState = vm.screen, transitionSpec = {
+        // The camera and the videos are on surfaces of their own, which would not follow a movement: those screens only fade.
+        val still = !moving || listOf(initialState, targetState).any { it == Screen.Capture || it == Screen.Result }
+        when {
+            still -> fadeIn(fade) togetherWith fadeOut(fade)
+            targetState == Screen.Home -> (fadeIn(fade) + scaleIn(spatial, 1.06f)) togetherWith (fadeOut(fade) + scaleOut(spatial, 0.9f))
+            else -> (fadeIn(fade) + scaleIn(spatial, 0.9f)) togetherWith (fadeOut(fade) + scaleOut(spatial, 1.06f))
+        }
+    }, label = "screen") { screen ->
         when (screen) {
             Screen.Home -> places.SaveableStateProvider("home") { HomeScreen(vm, snackbar) }
             Screen.Capture -> CaptureScreen(vm, snackbar)

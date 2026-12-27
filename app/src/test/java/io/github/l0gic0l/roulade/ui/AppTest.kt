@@ -2,6 +2,10 @@ package io.github.l0gic0l.roulade.ui
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,6 +28,8 @@ import io.github.l0gic0l.roulade.data.PaletteStyle
 import io.github.l0gic0l.roulade.data.ThemeMode
 import io.github.l0gic0l.roulade.data.UiPrefs
 import io.github.l0gic0l.roulade.ui.adaptive.Fold
+import io.github.l0gic0l.roulade.ui.theme.AppLook
+import io.github.l0gic0l.roulade.ui.screens.RecordButton
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,12 +91,16 @@ class AppTest {
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Frequency finder"))
         compose.waitForIdle()
         picture("$name-finder")
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Output"))
+        // Unfolded, it is in the second of two lists.
+        compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Output"))
         compose.waitForIdle()
         picture("$name-output")
         compose.runOnUiThread { model.showSampleProgress(); model.screen = Screen.Processing }
         compose.waitForIdle()
         picture("$name-processing")
+        compose.runOnUiThread { model.showSampleResult() }
+        compose.waitForIdle()
+        picture("$name-result")
     }
 
     @Test fun light() = tour("light", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false))
@@ -99,6 +110,24 @@ class AppTest {
     @Test fun ownColors() = tour("own", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false, accent = AccentColor.AMBER))
 
     @Test fun another() = tour("another", UiPrefs(theme = ThemeMode.DARK, dynamicColor = false, pureBlack = true, accent = AccentColor.TEAL, palette = PaletteStyle.PLAYFUL, corners = Corners.SHARP))
+
+    @Test
+    @Config(qualifiers = "w841dp-h701dp-xhdpi")
+    fun unfolded() = tour("unfolded", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false))
+
+    /** Unfolded and flat, the two halves of a screen lie side by side. */
+    @Test
+    @Config(qualifiers = "w841dp-h701dp-xhdpi")
+    fun unfoldedScreensUseBothSides() {
+        open()
+        fun box(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInWindow
+        assertTrue(box("Recordings").left >= box("Open a video").right)
+        clip()
+        assertTrue(box("Amplification").left >= box("Frequency band").right)
+        compose.runOnUiThread { model.showSampleResult() }
+        compose.waitForIdle()
+        assertTrue(box("Run summary").left >= box("Share").right)
+    }
 
     @Test
     fun aChoiceAndASwitchChangeTheAnalysis() {
@@ -111,6 +140,17 @@ class AppTest {
         val before = model.settings.grayscale
         go("Black & white")
         assertEquals(!before, model.settings.grayscale)
+    }
+
+    @Test
+    fun theRecordButtonShowsWhetherItRecords() {
+        var recording by mutableStateOf(false)
+        compose.setContent { AppLook(UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false, reduceMotion = true), Fold()) { Row { RecordButton(recording) { recording = !recording } } } }
+        picture("record-ready")
+        compose.onNodeWithContentDescription("Start recording").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        picture("record-running")
     }
 
     @Test

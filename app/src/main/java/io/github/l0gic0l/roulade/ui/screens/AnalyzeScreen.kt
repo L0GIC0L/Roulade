@@ -36,7 +36,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.RangeSlider
@@ -71,6 +71,7 @@ import io.github.l0gic0l.roulade.analysis.OutputQuality
 import io.github.l0gic0l.roulade.analysis.ViewMode
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
+import io.github.l0gic0l.roulade.ui.components.BandStrip
 import io.github.l0gic0l.roulade.ui.components.ChoiceRow
 import io.github.l0gic0l.roulade.ui.components.Halves
 import io.github.l0gic0l.roulade.ui.components.Hint
@@ -111,7 +112,9 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = vm::start,
-                icon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                // Makes room for the settings under it once they are scrolled.
+                expanded = scroll.state.collapsedFraction < 0.5f,
+                icon = { Icon(Icons.Outlined.AutoAwesome, "Amplify") },
                 text = { Text("Amplify") },
                 containerColor = if (problem == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
             )
@@ -191,6 +194,7 @@ private fun BandSection(vm: AppViewModel, s: AnalysisSettings) {
             NumberField("Low", s.lowHz, { v -> v?.let { vm.updateSettings(s.copy(lowHz = it)) } }, Modifier.weight(1f), suffix = "Hz")
             NumberField("High", s.highHz, { v -> v?.let { vm.updateSettings(s.copy(highHz = it)) } }, Modifier.weight(1f), suffix = "Hz")
         }
+        BandStrip(s.lowHz, s.highHz, fps / 2)
         NumberField(
             "Capture frame rate", s.captureFps,
             { v -> vm.updateSettings(s.copy(captureFps = v)) }, Modifier.fillMaxWidth(), suffix = "fps",
@@ -223,7 +227,7 @@ private fun RpmHelper(vm: AppViewModel) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FinderSection(vm: AppViewModel, s: AnalysisSettings) {
     SettingsSection("Frequency finder", Icons.Outlined.Insights, "Scan the clip for the frequencies things vibrate at") {
@@ -232,7 +236,7 @@ private fun FinderSection(vm: AppViewModel, s: AnalysisSettings) {
             subtitle = "Removes motion shared by the whole picture",
         )
         if (vm.scanning) {
-            LinearProgressIndicator(progress = { vm.scanProgress }, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { vm.scanProgress }, modifier = Modifier.fillMaxWidth())
         } else {
             FilledTonalButton(onClick = vm::scanFrequencies) {
                 Icon(Icons.Outlined.Insights, null, Modifier.size(ButtonDefaults.IconSize))

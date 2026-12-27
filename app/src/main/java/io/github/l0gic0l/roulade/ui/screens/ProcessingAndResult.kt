@@ -3,8 +3,13 @@ package io.github.l0gic0l.roulade.ui.screens
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
@@ -64,10 +68,19 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
+import io.github.l0gic0l.roulade.ui.adaptive.HingeSplit
+import io.github.l0gic0l.roulade.ui.adaptive.currentFold
 import io.github.l0gic0l.roulade.ui.components.ChoiceRow
+import io.github.l0gic0l.roulade.ui.components.TwoColumns
+import io.github.l0gic0l.roulade.ui.expressive.Fitting
 import io.github.l0gic0l.roulade.ui.expressive.RollingText
+import io.github.l0gic0l.roulade.ui.expressive.SectionTitle
+import io.github.l0gic0l.roulade.ui.expressive.arriving
+import io.github.l0gic0l.roulade.ui.expressive.blockShape
+import io.github.l0gic0l.roulade.ui.expressive.stackShape
 import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
 import io.github.l0gic0l.roulade.ui.theme.corner
+import io.github.l0gic0l.roulade.video.AmplifyReport
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -100,7 +113,8 @@ fun ProcessingScreen(vm: AppViewModel) {
                 RollingText("${(vm.progress * 100).roundToInt()}%", style = MaterialTheme.typography.displaySmall)
             }
             Spacer(Modifier.height(28.dp))
-            Text(vm.stage, style = MaterialTheme.typography.titleLarge)
+            val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            AnimatedContent(vm.stage, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "stage") { Text(it, style = MaterialTheme.typography.titleLarge) }
             vm.etaSeconds?.let { eta ->
                 Text(
                     "About ${eta / 60}:${"%02d".format(eta % 60)} left",
@@ -124,7 +138,7 @@ fun ProcessingScreen(vm: AppViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     val clip = vm.clip ?: return
@@ -146,14 +160,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        val watch = @Composable {
             ChoiceRow(
                 label = null,
                 options = listOf(false, true),
@@ -182,67 +189,104 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = vm::saveResult, modifier = Modifier.weight(1f)) {
+                Button(onClick = vm::saveResult, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(56.dp)) {
                     Icon(Icons.Outlined.SaveAlt, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Save")
                 }
                 FilledTonalButton(
                     onClick = { context.startActivity(vm.shareResultIntent()) },
-                    modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f).height(56.dp),
                 ) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Share")
                 }
             }
-            report?.let { r ->
-                Surface(shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Run summary", style = MaterialTheme.typography.titleMedium)
-                        }
-                        val s = vm.settings
-                        Text("Output ${r.width}×${r.height}, ${r.frames} frames, ${speedLabel(s.playbackSpeed)} speed, ${s.viewMode.label.lowercase()}")
-                        Text(
-                            "Band ${AnalysisSettings.fmt(s.lowHz)}–${AnalysisSettings.fmt(s.highHz)} Hz " +
-                                "(order ${s.filterOrder}) at ${AnalysisSettings.fmt(vm.clipFps)} fps, amplification ${s.alpha.roundToInt()}×",
-                        )
-                        if (r.stabilized) {
-                            val sync = r.sync
-                            if (sync != null) {
-                                Text(
-                                    if (sync.automatic) {
-                                        "Sensors auto-synced: offset ${sync.offsetMs.roundToInt()} ms, match ${"%.2f".format(sync.score)}" +
-                                            if (sync.extraRotationDeg != 0) ", axes turned ${sync.extraRotationDeg}°" else ""
-                                    } else {
-                                        "Sensors aligned with the manual offset (${sync.offsetMs.roundToInt()} ms)"
-                                    },
-                                )
-                            }
-                            Text("Average stabilisation correction ${"%.1f".format(r.correctionRmsPx)} px")
-                        } else {
-                            Text("Not stabilised")
-                        }
-                        r.notes.forEach {
-                            Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
+        }
+        val about = @Composable {
+            report?.let { RunSummary(it, vm.settings, vm.clipFps) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { vm.screen = Screen.Analyze }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { vm.screen = Screen.Analyze }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Tune, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Adjust")
                 }
-                OutlinedButton(onClick = { vm.screen = Screen.Home }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { vm.screen = Screen.Home }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Home, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Home")
                 }
+            }
+        }
+
+        @Composable
+        fun page(modifier: Modifier, content: @Composable () -> Unit) = Column(
+            modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { content() }
+
+        val fold = currentFold()
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                fold.halfOpen -> HingeSplit(fold.book, fold.hinge, first = { page(it, watch) }, second = { page(it, about) })
+                maxWidth >= TwoColumns -> HingeSplit(true, null, first = { page(it, watch) }, second = { page(it, about) })
+                else -> page(Modifier.fillMaxSize()) { watch(); about() }
+            }
+        }
+    }
+}
+
+/** What was done to the clip: the numbers that matter in a block of cards, the rest below them. */
+@Composable
+private fun RunSummary(r: AmplifyReport, s: AnalysisSettings, fps: Double) {
+    val scheme = MaterialTheme.colorScheme
+    val numbers = listOf(
+        "Amplification" to "${s.alpha.roundToInt()}×",
+        "Band" to "${AnalysisSettings.fmt(s.lowHz)}–${AnalysisSettings.fmt(s.highHz)} Hz",
+        "Output" to "${r.width}×${r.height}",
+        "Speed" to speedLabel(s.playbackSpeed).replaceFirstChar(Char::uppercase),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        SectionTitle("Run summary", Modifier.padding(bottom = 6.dp))
+        numbers.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                pair.forEachIndexed { column, (label, value) ->
+                    Surface(
+                        shape = blockShape(row, 3, column, 2), color = scheme.surfaceContainer,
+                        modifier = Modifier.weight(1f).arriving(row * 2 + column),
+                    ) {
+                        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                            Fitting(value, style = MaterialTheme.typography.titleLarge.copy(color = scheme.primary, fontWeight = FontWeight.Bold))
+                        }
+                    }
+                }
+            }
+        }
+        Surface(shape = stackShape(1, 2), color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth().arriving(4)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val style = MaterialTheme.typography.bodyMedium
+                Text("${s.viewMode.label}, ${r.frames} frames", style = style)
+                Text("Filter of order ${s.filterOrder} at ${AnalysisSettings.fmt(fps)} fps", style = style)
+                if (r.stabilized) {
+                    r.sync?.let { sync ->
+                        Text(
+                            if (sync.automatic) {
+                                "Sensors auto-synced: offset ${sync.offsetMs.roundToInt()} ms, match ${"%.2f".format(sync.score)}" +
+                                    if (sync.extraRotationDeg != 0) ", axes turned ${sync.extraRotationDeg}°" else ""
+                            } else {
+                                "Sensors aligned with the manual offset (${sync.offsetMs.roundToInt()} ms)"
+                            },
+                            style = style,
+                        )
+                    }
+                    Text("Average stabilisation correction ${"%.1f".format(r.correctionRmsPx)} px", style = style)
+                } else {
+                    Text("Not stabilised", style = style)
+                }
+                r.notes.forEach { Text(it, color = scheme.tertiary, style = style) }
             }
         }
     }

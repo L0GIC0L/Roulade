@@ -13,9 +13,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,20 +43,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -66,8 +78,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -78,6 +95,9 @@ import io.github.l0gic0l.roulade.capture.SensorRecorder
 import io.github.l0gic0l.roulade.stab.SensorLog
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
+import io.github.l0gic0l.roulade.ui.expressive.rememberMorphingShape
+import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
+import io.github.l0gic0l.roulade.ui.motion.pressScale
 import io.github.l0gic0l.roulade.ui.theme.LocalStatusColors
 import io.github.l0gic0l.roulade.ui.theme.corner
 import kotlin.math.abs
@@ -197,7 +217,7 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 shape = corner(28.dp).copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
             ) {
                 Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!recording) {
@@ -242,16 +262,17 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (recording) {
+                        AnimatedVisibility(recording) {
                             val s = (elapsedNs / 1_000_000_000L).toInt()
                             Text(
                                 "● ${s / 60}:${"%02d".format(s % 60)}",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(end = 24.dp),
                             )
-                            Spacer(Modifier.width(24.dp))
                         }
-                        LargeFloatingActionButton(
+                        RecordButton(
+                            recording,
                             onClick = {
                                 if (recording) {
                                     controller.stopRecording()
@@ -276,20 +297,34 @@ fun CaptureScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                                     }
                                 }
                             },
-                            containerColor = if (recording) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Icon(
-                                if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                                if (recording) "Stop recording" else "Start recording",
-                                Modifier.size(36.dp),
-                                tint = if (recording) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+        }
+    }
+}
+
+/** Starts and stops a recording. The red shape turns from a circle into a rounded square while it records, and breathes. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RecordButton(recording: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberMorphingShape(if (recording) MaterialShapes.Square else MaterialShapes.Circle, turn = 90f)
+    val size by animateDpAsState(if (recording) 34.dp else 60.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "size")
+    val ring by animateColorAsState(if (recording) scheme.error else scheme.outline, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "ring")
+    val breath = if (recording && decorativeMotion()) {
+        rememberInfiniteTransition(label = "breath").animateFloat(1f, 1.12f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath").value
+    } else 1f
+    Surface(
+        onClick = onClick, interactionSource = interaction, shape = CircleShape, color = scheme.surfaceContainerHighest, border = BorderStroke(4.dp, ring),
+        modifier = Modifier.size(84.dp).pressScale(interaction, 0.92f).semantics { contentDescription = if (recording) "Stop recording" else "Start recording"; role = Role.Button },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.size(size).graphicsLayer { scaleX = breath; scaleY = breath }.background(scheme.error, shape))
         }
     }
 }

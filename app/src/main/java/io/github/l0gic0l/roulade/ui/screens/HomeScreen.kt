@@ -5,7 +5,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,22 +15,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.VideoStable
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -59,9 +61,9 @@ import io.github.l0gic0l.roulade.ui.components.Halves
 import io.github.l0gic0l.roulade.ui.expressive.Badge
 import io.github.l0gic0l.roulade.ui.expressive.SectionTitle
 import io.github.l0gic0l.roulade.ui.expressive.ShapeBadge
+import io.github.l0gic0l.roulade.ui.expressive.Stack
 import io.github.l0gic0l.roulade.ui.expressive.arriving
 import io.github.l0gic0l.roulade.ui.expressive.pressedStackShape
-import io.github.l0gic0l.roulade.ui.theme.corner
 import java.text.DateFormat
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -111,7 +113,7 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                         onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     )
                 }
-                if (vm.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) }
+                if (vm.loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) }
             },
             second = {
                 item {
@@ -135,7 +137,7 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                         onDelete = { toDelete = r },
                     )
                 }
-                item { TipsCard() }
+                item { FieldTips(vm.recordings.size + 2) }
             },
         )
     }
@@ -198,20 +200,26 @@ private fun ActionCard(index: Int, icon: ImageVector, title: String, text: Strin
     }
 }
 
+private val Tips = listOf(
+    Icons.Outlined.VideoStable to "Use a tripod or brace the phone. Sensor stabilisation removes what's left.",
+    Icons.Outlined.LightMode to "Lock exposure in steady, bright light; flicker and noise get amplified.",
+    Icons.Outlined.Speed to "Capture more than twice the frequency you want to see: 30 fps shows up to 15 Hz.",
+    Icons.Outlined.Insights to "Not sure of the frequency? Use the frequency finder on the analysis screen.",
+    Icons.Outlined.Straighten to "Compare with known references; amplified motion is a visual aid, not a measurement.",
+)
+
 @Composable
-private fun TipsCard() {
-    OutlinedCard(shape = corner(28.dp), modifier = Modifier.padding(top = 16.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary)
-                Spacer(Modifier.width(8.dp))
-                Text("Field tips", style = MaterialTheme.typography.titleSmall)
+private fun FieldTips(first: Int) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        SectionTitle("Field tips", Modifier.padding(bottom = 8.dp))
+        Stack(Tips.withIndex().toList()) { (i, tip), shape ->
+            Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().arriving(first + i)) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(tip.first, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(16.dp))
+                    Text(tip.second, style = MaterialTheme.typography.bodyMedium)
+                }
             }
-            Text("• Use a tripod or brace the phone. Sensor stabilisation removes what's left.")
-            Text("• Lock exposure in steady, bright light; flicker and noise get amplified.")
-            Text("• Capture more than twice the frequency you want to see: 30 fps shows up to 15 Hz.")
-            Text("• Not sure of the frequency? Use the frequency finder on the analysis screen.")
-            Text("• Compare with known references; amplified motion is a visual aid, not a measurement.")
         }
     }
 }
