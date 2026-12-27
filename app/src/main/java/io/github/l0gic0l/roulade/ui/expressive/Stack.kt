@@ -33,6 +33,19 @@ fun stackShape(index: Int, count: Int): Shape {
     return RoundedCornerShape(top, top, bottom, bottom)
 }
 
+/** The shape of the card in [row] and [column] of a block of them: large corners on the outside, small ones inside. */
+@Composable
+fun blockShape(row: Int, rows: Int, column: Int, columns: Int): Shape {
+    val big = 24.dp * LocalCorners.current
+    val small = 6.dp * LocalCorners.current
+    fun at(edge: Boolean) = if (edge) big else small
+    val top = row == 0
+    val bottom = row == rows - 1
+    val start = column == 0
+    val end = column == columns - 1
+    return RoundedCornerShape(topStart = at(top && start), topEnd = at(top && end), bottomEnd = at(bottom && end), bottomStart = at(bottom && start))
+}
+
 /** Rows in a stack of rounded cards with a small gap between them, as in Android's Settings. */
 @Composable
 fun <T> Stack(items: List<T>, content: @Composable (T, Shape) -> Unit) {

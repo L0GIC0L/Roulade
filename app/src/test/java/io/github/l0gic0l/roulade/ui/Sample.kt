@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.net.Uri
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
+import io.github.l0gic0l.roulade.stab.SyncResult
+import io.github.l0gic0l.roulade.video.AmplifyReport
 import io.github.l0gic0l.roulade.video.Clip
 import io.github.l0gic0l.roulade.video.VideoInfo
 import java.io.File
@@ -44,6 +46,12 @@ fun AppViewModel.showSampleProgress() {
     set("setStage", "Amplifying")
     set("setProgress", 0.66f)
     set("setEtaSeconds", 41)
+}
+
+/** A finished run of [showSampleClip]; there is no video to play. */
+fun AppViewModel.showSampleResult() {
+    set("setReport", AmplifyReport(1280, 720, 372, true, SyncResult(-35f, 0.91f, true, 0, 1f, 1f, 1f), 3.4f, emptyList()))
+    screen = Screen.Result
 }
 
 /** Opens a made-up clip with a sensor log and a spectrum with two peaks, without reading any video. */

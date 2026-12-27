@@ -1,5 +1,6 @@
 package io.github.l0gic0l.roulade.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -61,7 +62,10 @@ fun SettingsSection(
                 }
             }
             Spacer(Modifier.padding(top = 12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            Column(
+                Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+            )
         }
     }
 }

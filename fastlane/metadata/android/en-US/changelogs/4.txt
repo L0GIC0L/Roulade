@@ -1,0 +1,1 @@
+Unfolded, every screen now uses both sides. The result shows its numbers at a glance, the chosen frequency band is drawn on a scale, and spectra draw themselves with labels that no longer overlap. The record button changes shape while it records.
