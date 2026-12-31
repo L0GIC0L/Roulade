@@ -50,7 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +61,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,16 +83,11 @@ import io.github.l0gic0l.roulade.ui.theme.corner
 import io.github.l0gic0l.roulade.video.AmplifyReport
 import java.io.File
 import kotlin.math.roundToInt
+import io.github.l0gic0l.roulade.work.timeLeft
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProcessingScreen(vm: AppViewModel) {
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
-    BackHandler { /* Use Cancel. */ }
     val moving = decorativeMotion()
     Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Processing", fontWeight = FontWeight.Bold) }) }) { padding ->
         Column(
@@ -120,14 +113,14 @@ fun ProcessingScreen(vm: AppViewModel) {
             AnimatedContent(vm.stage, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "stage") { Text(it, style = MaterialTheme.typography.titleLarge) }
             vm.etaSeconds?.let { eta ->
                 Text(
-                    "About ${eta / 60}:${"%02d".format(eta % 60)} left",
+                    timeLeft(eta),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "Keep Roulade open; the screen stays on until it finishes.",
+                "You can leave the app or turn the screen off. It goes on, and a notice shows how far it is.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
