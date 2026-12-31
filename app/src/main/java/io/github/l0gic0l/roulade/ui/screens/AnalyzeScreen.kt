@@ -140,6 +140,7 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 }
                 item { Box(Modifier.arriving(1)) { BandSection(vm, s) } }
                 item { Box(Modifier.arriving(2)) { FinderSection(vm, s) } }
+                item { Box(Modifier.arriving(3)) { PointSection(vm, s) } }
             },
             second = {
                 item { Box(Modifier.arriving(3)) { AmplificationSection(vm, s) } }

@@ -1,0 +1,3 @@
+- New: One point. Touch a place in the picture to see how it moves: its way over time, the frequencies it swings at, and how far, each with how exact that is
+- Mark something you know the length of, and the results are also given in millimetres
+- Share the movement as a table (CSV)

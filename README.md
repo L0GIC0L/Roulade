@@ -57,6 +57,7 @@ holds the signing key in Base64. Without it, or with another key than the latest
 | | Filter sharpness | Butterworth order 1–3. Higher orders isolate one mode from its neighbours |
 | | Machine-speed helper | RPM × order (1×, 2×, 3×) ± width → band |
 | Frequency finder | Scan | Tracks a grid of regions and plots their motion spectrum with peaks; tap a peak or the chart to centre the band on it, or share the spectrum as CSV |
+| One point | Point, known length | Touch a place to follow it at full resolution: its way over time and the size of each swing with its uncertainty, in pixels, or in millimetres once a known length is marked; can be shared as CSV |
 | | Ignore camera shake | Removes motion common to the whole picture before the spectrum |
 | Amplification | Factor | Roughly how much in-band motion grows (1–150×) |
 | | Ghosting limiter | Caps the phase shift so big factors don't smear edges |
@@ -111,6 +112,14 @@ phone's focal length, while 0.05 mm of camera translation at 5 m is ~0.03 px. So
 **Frequency finder.** Downscaled frames are tracked against the first frame on a grid of
 blocks. Common-mode (camera) motion is removed, and Hann-windowed spectra are summed. Peaks
 are found by local maxima and refined by parabolic interpolation.
+
+**One point.** A square of about a tenth of the shorter side is followed at full resolution, always
+against the first frame, from coarse to fine (Lucas–Kanade with the light evened out). A swing is
+read from a Hann-windowed transform at its own frequency. The noise is taken from the level between
+the peaks, and only swings that stand well clear of it are listed. On drawn test pictures with grain
+the way is right to about 0.02 pixels. Compression swallows part of a movement below one pixel: of
+0.3 pixels in the test clip, H.264 leaves 0.21. The size of so small a swing is therefore a lower
+bound, while its frequency is right.
 
 ### Limitations
 

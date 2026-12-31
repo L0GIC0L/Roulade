@@ -67,3 +67,14 @@ fun AppViewModel.showSampleClip() {
     set("setSpectrum", Spectrum(hz, FloatArray(300) { i -> (exp(-abs(hz[i] - 2.1f) * 6) + 0.2f * exp(-abs(hz[i] - 6.4f) * 5) + 0.0004f).coerceAtMost(1f) }, listOf(2.1f, 6.4f)))
     screen = Screen.Analyze
 }
+
+/** A point on the hand rail that was measured, with a known length beside it. */
+fun AppViewModel.showSamplePoint() {
+    touchPicture(androidx.compose.ui.geometry.Offset(0.5f, 0.555f))
+    val r = java.util.Random(1)
+    fun s(hz: Double, i: Int) = kotlin.math.sin(2 * Math.PI * hz * i / 60)
+    set("setPointMotion", io.github.l0gic0l.roulade.dsp.PointMotion.of(
+        FloatArray(600) { i -> (0.09 * s(6.4, i) + 0.03 * r.nextGaussian()).toFloat() },
+        FloatArray(600) { i -> (0.62 * s(2.1, i) + 0.03 * r.nextGaussian()).toFloat() }, 60.0,
+    ))
+}
