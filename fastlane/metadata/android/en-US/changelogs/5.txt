@@ -1,0 +1,2 @@
+- Results are kept: every amplified video stays on the home screen with how it was made, until you delete it. Before, the next run replaced it
+- Share the spectrum of the frequency finder as a CSV table, for a spreadsheet or a report

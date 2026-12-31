@@ -6,7 +6,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import io.github.l0gic0l.roulade.data.Outcome
 import io.github.l0gic0l.roulade.dsp.Spectrum
+import io.github.l0gic0l.roulade.ui.screens.factsOf
+import io.github.l0gic0l.roulade.ui.screens.numbersOf
 import io.github.l0gic0l.roulade.stab.SensorLog
 import io.github.l0gic0l.roulade.stab.SyncResult
 import io.github.l0gic0l.roulade.video.AmplifyReport
@@ -50,7 +53,9 @@ fun AppViewModel.showSampleProgress() {
 
 /** A finished run of [showSampleClip]; there is no video to play. */
 fun AppViewModel.showSampleResult() {
-    set("setReport", AmplifyReport(1280, 720, 372, true, SyncResult(-35f, 0.91f, true, 0, 1f, 1f, 1f), 3.4f, emptyList()))
+    val report = AmplifyReport(1280, 720, 372, true, SyncResult(-35f, 0.91f, true, 0, 1f, 1f, 1f), 3.4f, emptyList())
+    set("setResult", Outcome(File("sample.mp4"), "Footbridge", java.util.Date(1_760_000_000_000L), 16f / 9, numbersOf(report, settings), factsOf(report, settings, clipFps), report.notes, "file:///sample.mp4", 16f / 9))
+    set("setFresh", true)
     screen = Screen.Result
 }
 

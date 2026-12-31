@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="cache" path="." />
     <files-path name="recordings" path="recordings/" />
+    <files-path name="results" path="results/" />
 </paths>

@@ -12,7 +12,15 @@ class Spectrum(
     val power: FloatArray,
     /** Peak frequencies in Hz, strongest first. */
     val peaks: List<Float>,
-)
+) {
+    /** As a table: each frequency, its power, and which of the peaks it is nearest to, if any. */
+    fun csv(): String = buildString {
+        append("frequency_hz,relative_power,peak\n")
+        val step = if (frequencies.size > 1) frequencies[1] - frequencies[0] else 0f
+        val marks = peaks.withIndex().associate { (rank, hz) -> (if (step > 0) Math.round(hz / step) else 0) to rank + 1 }
+        for (i in frequencies.indices) append("%.4f,%.6g,%s\n".format(java.util.Locale.US, frequencies[i], power[i], marks[i] ?: ""))
+    }
+}
 
 object SpectrumAnalysis {
 
