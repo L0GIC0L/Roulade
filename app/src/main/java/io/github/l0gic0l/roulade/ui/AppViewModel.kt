@@ -19,6 +19,8 @@ import io.github.l0gic0l.roulade.analysis.AnalysisSettings
 import io.github.l0gic0l.roulade.analysis.BandPreset
 import io.github.l0gic0l.roulade.capture.CaptureConfig
 import io.github.l0gic0l.roulade.data.LookStore
+import io.github.l0gic0l.roulade.data.Outcome
+import io.github.l0gic0l.roulade.data.OutcomeStore
 import io.github.l0gic0l.roulade.data.UiPrefs
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
@@ -26,6 +28,8 @@ import io.github.l0gic0l.roulade.video.AmplifyReport
 import io.github.l0gic0l.roulade.video.Clip
 import io.github.l0gic0l.roulade.video.FrequencyScanner
 import io.github.l0gic0l.roulade.video.VideoAmplifier
+import io.github.l0gic0l.roulade.ui.screens.factsOf
+import io.github.l0gic0l.roulade.ui.screens.numbersOf
 import io.github.l0gic0l.roulade.video.VideoInfo
 import java.io.File
 import java.text.SimpleDateFormat
@@ -101,6 +105,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         r.video.delete()
         r.sensors?.delete()
         refreshRecordings()
+    }
+
+    // Library of results
+    private val outcomes = OutcomeStore(File(app.filesDir, "results"))
+    var results by mutableStateOf<List<Outcome>>(emptyList())
+        private set
+
+    fun refreshResults() { results = outcomes.all() }
+
+    fun deleteResult(o: Outcome) {
+        outcomes.delete(o)
+        refreshResults()
+    }
+
+    /** Looks at a result again. */
+    fun openResult(o: Outcome) {
+        result = o
+        fresh = false
+        screen = Screen.Result
     }
 
     // Current clip
@@ -200,13 +223,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var etaSeconds by mutableStateOf<Int?>(null)
         private set
-    var report by mutableStateOf<AmplifyReport?>(null)
+    /** The result on the screen. */
+    var result by mutableStateOf<Outcome?>(null)
         private set
-    var resultVersion by mutableStateOf(0)
+    /** Whether [result] was made just now, from the clip that is still open. */
+    var fresh by mutableStateOf(false)
         private set
     private var job: Job? = null
-    private var savedUri: Uri? = null
-    val resultFile: File get() = File(context.cacheDir, "amplified.mp4")
+    /** Where results are in the gallery already, by file. */
+    private val saved = HashMap<File, Uri>()
 
     fun problem(): String? {
         val c = clip ?: return "No video selected."
@@ -219,18 +244,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         progress = 0f
         etaSeconds = null
         stage = "Starting"
-        savedUri = null
         screen = Screen.Processing
         val started = SystemClock.elapsedRealtime()
         job = viewModelScope.launch {
             try {
-                report = VideoAmplifier(context).amplify(c, settings, resultFile) { st, p ->
+                val made = File(context.cacheDir, "amplified.mp4")
+                val used = settings
+                val report = VideoAmplifier(context).amplify(c, used, made) { st, p ->
                     stage = st
                     progress = p
                     val elapsed = (SystemClock.elapsedRealtime() - started) / 1000.0
                     etaSeconds = if (p > 0.03f) ((elapsed / p) - elapsed).toInt().coerceAtLeast(0) else null
                 }
-                resultVersion++
+                result = withContext(Dispatchers.IO) { keep(made, c, used, report) }
+                fresh = true
+                refreshResults()
                 screen = Screen.Result
             } catch (e: CancellationException) {
                 screen = Screen.Analyze
@@ -245,14 +273,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun keep(made: File, c: Clip, s: AnalysisSettings, r: AmplifyReport): Outcome = outcomes.add(
+        made, c.name,
+        aspect = if (c.info.rotation % 180 == 0) r.width.toFloat() / r.height else r.height.toFloat() / r.width,
+        numbers = numbersOf(r, s), facts = factsOf(r, s, clipFps), notes = r.notes,
+        source = c.uri.toString(), sourceAspect = c.info.displayAspect,
+    )
+
     fun cancel() {
         job?.cancel()
     }
 
     fun saveResult() {
+        val video = result?.video ?: return
         viewModelScope.launch {
             try {
-                savedUri = withContext(Dispatchers.IO) { savedUri ?: copyToGallery(resultFile, "Roulade_amplified") }
+                if (video !in saved) saved[video] = withContext(Dispatchers.IO) { copyToGallery(video, "Roulade_amplified") }
                 message = "Saved to Movies/Roulade"
             } catch (e: Exception) {
                 error = "Couldn't save: ${e.message}"
@@ -260,7 +296,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun shareResultIntent(): Intent = shareIntent(listOf(resultFile), "video/mp4", "Share amplified video")
+    fun shareResultIntent(o: Outcome): Intent = shareIntent(listOf(o.video), "video/mp4", "Share amplified video")
+
+    /** Shares the spectrum as a table, for a spreadsheet or a report. */
+    fun shareSpectrumIntent(): Intent? {
+        val s = spectrum ?: return null
+        val file = File(context.cacheDir, "spectrum.csv")
+        file.writeText(s.csv())
+        return shareIntent(listOf(file), "text/csv", "Share spectrum")
+    }
 
     /** Shares a recording with its sensor CSV, for analysis elsewhere. */
     fun shareRecordingIntent(r: Recording): Intent =

@@ -52,6 +52,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
+import io.github.l0gic0l.roulade.data.Outcome
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Screen
 import io.github.l0gic0l.roulade.ui.adaptive.HingeSplit
@@ -81,6 +83,7 @@ import io.github.l0gic0l.roulade.ui.expressive.stackShape
 import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
 import io.github.l0gic0l.roulade.ui.theme.corner
 import io.github.l0gic0l.roulade.video.AmplifyReport
+import java.io.File
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -141,19 +144,27 @@ fun ProcessingScreen(vm: AppViewModel) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
-    val clip = vm.clip ?: return
-    val report = vm.report
+    val outcome = vm.result ?: return
+    val fresh = vm.fresh
+    // Of an older one the clip may be gone. What came from the gallery can no longer be read once the app was closed.
+    val source = remember(outcome) { Uri.parse(outcome.source).takeIf { fresh || it.scheme == "file" && it.path?.let(::File)?.exists() == true } }
+    val leave = { vm.screen = if (fresh) Screen.Analyze else Screen.Home }
     val context = LocalContext.current
     var showOriginal by rememberSaveable { mutableStateOf(false) }
-    BackHandler { vm.screen = Screen.Analyze }
+    BackHandler(onBack = leave)
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Result", fontWeight = FontWeight.Bold) },
+                title = {
+                    Column {
+                        Text("Result", fontWeight = FontWeight.Bold)
+                        if (!fresh) Text(outcome.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = { vm.screen = Screen.Analyze }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings")
+                    IconButton(onClick = leave) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, if (fresh) "Back to settings" else "Back")
                     }
                 },
             )
@@ -161,20 +172,15 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val watch = @Composable {
-            ChoiceRow(
+            if (source != null) ChoiceRow(
                 label = null,
                 options = listOf(false, true),
                 selected = showOriginal,
                 labelOf = { if (it) "Original" else "Result" },
                 onSelect = { showOriginal = it },
             )
-            val aspect = if (showOriginal || report == null) {
-                clip.info.displayAspect
-            } else if (clip.info.rotation % 180 == 0) {
-                report.width.toFloat() / report.height
-            } else {
-                report.height.toFloat() / report.width
-            }
+            val original = source.takeIf { showOriginal }
+            val aspect = if (original != null) outcome.sourceAspect else outcome.aspect
             Card(
                 shape = corner(28.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -184,8 +190,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     Modifier.fillMaxWidth().heightIn(max = 460.dp).padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val uri = if (showOriginal) clip.uri else Uri.fromFile(vm.resultFile)
-                    LoopingVideo(uri, "${vm.resultVersion}", Modifier.aspectRatio(aspect))
+                    LoopingVideo(original ?: Uri.fromFile(outcome.video), Modifier.aspectRatio(aspect))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,7 +200,7 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     Text("Save")
                 }
                 FilledTonalButton(
-                    onClick = { context.startActivity(vm.shareResultIntent()) },
+                    onClick = { context.startActivity(vm.shareResultIntent(outcome)) },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.weight(1f).height(56.dp),
                 ) {
@@ -206,9 +211,9 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
             }
         }
         val about = @Composable {
-            report?.let { RunSummary(it, vm.settings, vm.clipFps) }
+            RunSummary(outcome)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { vm.screen = Screen.Analyze }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
+                if (fresh) OutlinedButton(onClick = { vm.screen = Screen.Analyze }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Tune, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Adjust")
@@ -238,23 +243,44 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     }
 }
 
+/** The numbers that matter about a run. */
+internal fun numbersOf(r: AmplifyReport, s: AnalysisSettings) = listOf(
+    "Amplification" to "${s.alpha.roundToInt()}×",
+    "Band" to "${AnalysisSettings.fmt(s.lowHz)}–${AnalysisSettings.fmt(s.highHz)} Hz",
+    "Output" to "${r.width}×${r.height}",
+    "Speed" to speedLabel(s.playbackSpeed).replaceFirstChar(Char::uppercase),
+)
+
+/** The rest of it, in lines. */
+internal fun factsOf(r: AmplifyReport, s: AnalysisSettings, fps: Double): List<String> = buildList {
+    add("${s.viewMode.label}, ${r.frames} frames")
+    add("Filter of order ${s.filterOrder} at ${AnalysisSettings.fmt(fps)} fps")
+    if (!r.stabilized) { add("Not stabilised"); return@buildList }
+    r.sync?.let { sync ->
+        add(
+            if (sync.automatic) {
+                "Sensors auto-synced: offset ${sync.offsetMs.roundToInt()} ms, match ${"%.2f".format(sync.score)}" +
+                    if (sync.extraRotationDeg != 0) ", axes turned ${sync.extraRotationDeg}°" else ""
+            } else {
+                "Sensors aligned with the manual offset (${sync.offsetMs.roundToInt()} ms)"
+            },
+        )
+    }
+    add("Average stabilisation correction ${"%.1f".format(r.correctionRmsPx)} px")
+}
+
 /** What was done to the clip: the numbers that matter in a block of cards, the rest below them. */
 @Composable
-private fun RunSummary(r: AmplifyReport, s: AnalysisSettings, fps: Double) {
+private fun RunSummary(o: Outcome) {
     val scheme = MaterialTheme.colorScheme
-    val numbers = listOf(
-        "Amplification" to "${s.alpha.roundToInt()}×",
-        "Band" to "${AnalysisSettings.fmt(s.lowHz)}–${AnalysisSettings.fmt(s.highHz)} Hz",
-        "Output" to "${r.width}×${r.height}",
-        "Speed" to speedLabel(s.playbackSpeed).replaceFirstChar(Char::uppercase),
-    )
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SectionTitle("Run summary", Modifier.padding(bottom = 6.dp))
-        numbers.chunked(2).forEachIndexed { row, pair ->
+        val rows = o.numbers.chunked(2)
+        rows.forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 pair.forEachIndexed { column, (label, value) ->
                     Surface(
-                        shape = blockShape(row, 3, column, 2), color = scheme.surfaceContainer,
+                        shape = blockShape(row, rows.size + 1, column, 2), color = scheme.surfaceContainer,
                         modifier = Modifier.weight(1f).arriving(row * 2 + column),
                     ) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -267,26 +293,8 @@ private fun RunSummary(r: AmplifyReport, s: AnalysisSettings, fps: Double) {
         }
         Surface(shape = stackShape(1, 2), color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth().arriving(4)) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val style = MaterialTheme.typography.bodyMedium
-                Text("${s.viewMode.label}, ${r.frames} frames", style = style)
-                Text("Filter of order ${s.filterOrder} at ${AnalysisSettings.fmt(fps)} fps", style = style)
-                if (r.stabilized) {
-                    r.sync?.let { sync ->
-                        Text(
-                            if (sync.automatic) {
-                                "Sensors auto-synced: offset ${sync.offsetMs.roundToInt()} ms, match ${"%.2f".format(sync.score)}" +
-                                    if (sync.extraRotationDeg != 0) ", axes turned ${sync.extraRotationDeg}°" else ""
-                            } else {
-                                "Sensors aligned with the manual offset (${sync.offsetMs.roundToInt()} ms)"
-                            },
-                            style = style,
-                        )
-                    }
-                    Text("Average stabilisation correction ${"%.1f".format(r.correctionRmsPx)} px", style = style)
-                } else {
-                    Text("Not stabilised", style = style)
-                }
-                r.notes.forEach { Text(it, color = scheme.tertiary, style = style) }
+                o.facts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                o.notes.forEach { Text(it, color = scheme.tertiary, style = MaterialTheme.typography.bodyMedium) }
             }
         }
     }
@@ -299,7 +307,7 @@ internal fun speedLabel(speed: Float) = when {
 
 /** Silent, looping playback using the platform VideoView. */
 @Composable
-private fun LoopingVideo(uri: Uri, version: String, modifier: Modifier) {
+private fun LoopingVideo(uri: Uri, modifier: Modifier) {
     AndroidView(
         factory = { ctx ->
             VideoView(ctx).apply {
@@ -311,9 +319,8 @@ private fun LoopingVideo(uri: Uri, version: String, modifier: Modifier) {
             }
         },
         update = { view ->
-            val tag = "$uri#$version"
-            if (view.tag != tag) {
-                view.tag = tag
+            if (view.tag != uri) {
+                view.tag = uri
                 view.setVideoURI(uri)
             }
         },

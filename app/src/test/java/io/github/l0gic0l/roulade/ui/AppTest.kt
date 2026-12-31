@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import io.github.l0gic0l.roulade.data.AccentColor
 import io.github.l0gic0l.roulade.data.Corners
+import io.github.l0gic0l.roulade.data.OutcomeStore
 import io.github.l0gic0l.roulade.data.PaletteStyle
 import io.github.l0gic0l.roulade.data.ThemeMode
 import io.github.l0gic0l.roulade.data.UiPrefs
@@ -114,6 +116,29 @@ class AppTest {
     @Test
     @Config(qualifiers = "w841dp-h701dp-xhdpi")
     fun unfolded() = tour("unfolded", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false))
+
+    /** A result from another day: found on the home screen, looked at, and deleted. */
+    @Test
+    fun resultsStayOnTheHomeScreen() {
+        val made = java.io.File(compose.activity.cacheDir, "made.mp4").apply { writeText("video") }
+        OutcomeStore(java.io.File(compose.activity.filesDir, "results")).add(
+            made, "Footbridge", 16f / 9, listOf("Amplification" to "20×", "Band" to "1–4 Hz", "Output" to "1280×720", "Speed" to "1/2"), listOf("Not stabilised"), emptyList(), "content://gone", 16f / 9,
+        )
+        open()
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Footbridge"))
+        compose.waitForIdle()
+        picture("light-home-results")
+        go("Footbridge")
+        assertEquals(Screen.Result, model.screen)
+        compose.onAllNodesWithText("Original").assertCountEquals(0)
+        compose.onAllNodesWithText("Adjust").assertCountEquals(0)
+        picture("light-result-old")
+        back()
+        assertEquals(Screen.Home, model.screen)
+        compose.onNodeWithContentDescription("Delete result").performClick()
+        go("Delete")
+        assertTrue(model.results.isEmpty())
+    }
 
     /** Unfolded and flat, the two halves of a screen lie side by side. */
     @Test

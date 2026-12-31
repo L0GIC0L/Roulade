@@ -51,7 +51,7 @@ private fun Screens(vm: AppViewModel) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm.error) { vm.error?.let { snackbar.showSnackbar(it); vm.error = null } }
     LaunchedEffect(vm.message) { vm.message?.let { snackbar.showSnackbar(it); vm.message = null } }
-    LaunchedEffect(Unit) { vm.refreshRecordings() }
+    LaunchedEffect(Unit) { vm.refreshRecordings(); vm.refreshResults() }
 
     /** The page of Settings that is open, if any. */
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }

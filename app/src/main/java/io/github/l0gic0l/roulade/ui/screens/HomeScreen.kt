@@ -53,7 +53,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.l0gic0l.roulade.data.Outcome
 import io.github.l0gic0l.roulade.ui.AppViewModel
 import io.github.l0gic0l.roulade.ui.Recording
 import io.github.l0gic0l.roulade.ui.Screen
@@ -74,6 +76,7 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         if (uri != null) vm.open(uri, null, "Gallery video")
     }
     var toDelete by remember { mutableStateOf<Recording?>(null) }
+    var resultToDelete by remember { mutableStateOf<Outcome?>(null) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -137,8 +140,28 @@ fun HomeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                         onDelete = { toDelete = r },
                     )
                 }
-                item { FieldTips(vm.recordings.size + 2) }
+                if (vm.results.isNotEmpty()) item(key = "results") { SectionTitle("Results", Modifier.padding(top = 16.dp, bottom = 8.dp)) }
+                itemsIndexed(vm.results, key = { _, o -> o.video.path }) { i, o ->
+                    ResultRow(
+                        o, i, vm.results.size, Modifier.animateItem().arriving(vm.recordings.size + i + 2),
+                        onOpen = { vm.openResult(o) },
+                        onShare = { context.startActivity(vm.shareResultIntent(o)) },
+                        onDelete = { resultToDelete = o },
+                    )
+                }
+                item { FieldTips(vm.recordings.size + vm.results.size + 2) }
             },
+        )
+    }
+
+    resultToDelete?.let { o ->
+        AlertDialog(
+            onDismissRequest = { resultToDelete = null },
+            icon = { Icon(Icons.Outlined.Delete, null) },
+            title = { Text("Delete result?") },
+            text = { Text("The amplified video will be removed from Roulade. A copy you saved to the gallery stays.") },
+            confirmButton = { TextButton(onClick = { vm.deleteResult(o); resultToDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { resultToDelete = null }) { Text("Cancel") } },
         )
     }
 
@@ -176,6 +199,31 @@ private fun RecordingRow(r: Recording, index: Int, count: Int, modifier: Modifie
             }
             IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share video and sensor CSV") }
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete") }
+        }
+    }
+}
+
+/** A finished video in the stack below the recordings, with what tells it from the others: how much, and in which band. */
+@Composable
+private fun ResultRow(o: Outcome, index: Int, count: Int, modifier: Modifier, onOpen: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(onClick = onOpen, interactionSource = interaction, shape = pressedStackShape(index, count, pressed), color = scheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ShapeBadge(Icons.Outlined.Insights, Badge.PUFFY, scheme.tertiaryContainer, scheme.onTertiaryContainer, active = pressed)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(o.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    o.numbers.take(2).joinToString(" · ") { it.second }, style = MaterialTheme.typography.bodyMedium, color = scheme.tertiary,
+                )
+                Text(
+                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(o.date) + " · %.1f MB".format(o.sizeMb),
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share result") }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete result") }
         }
     }
 }

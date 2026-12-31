@@ -45,6 +45,7 @@ holds the signing key in Base64. Without it, or with another key than the latest
 2. **Analyse.** Choose the frequency band, or let the frequency finder suggest one. Adjust
    amplification, stabilisation, timing and output, then tap **Amplify**.
 3. **Review.** Toggle Result/Original, read the run summary, then save to Movies/Roulade or share.
+   Every result stays on the home screen, with how it was made, until you delete it.
 
 ## Settings of a clip
 
@@ -55,7 +56,7 @@ holds the signing key in Base64. Without it, or with another key than the latest
 | | Capture frame rate | Detected automatically; enter the real rate for slow-motion files |
 | | Filter sharpness | Butterworth order 1–3. Higher orders isolate one mode from its neighbours |
 | | Machine-speed helper | RPM × order (1×, 2×, 3×) ± width → band |
-| Frequency finder | Scan | Tracks a grid of regions and plots their motion spectrum with peaks; tap a peak or the chart to centre the band on it |
+| Frequency finder | Scan | Tracks a grid of regions and plots their motion spectrum with peaks; tap a peak or the chart to centre the band on it, or share the spectrum as CSV |
 | | Ignore camera shake | Removes motion common to the whole picture before the spectrum |
 | Amplification | Factor | Roughly how much in-band motion grows (1–150×) |
 | | Ghosting limiter | Caps the phase shift so big factors don't smear edges |
@@ -120,6 +121,8 @@ are found by local maxima and refined by parabolic interpolation.
 - The amplification factor is nominal: real gain is around 75–80% of it at the finest
   scale, and less at very high factors where phase wraps.
 - Results are a visual aid, not calibrated displacement measurements.
+
+What comes next is in the [roadmap](ROADMAP.md).
 
 ## Building
 
