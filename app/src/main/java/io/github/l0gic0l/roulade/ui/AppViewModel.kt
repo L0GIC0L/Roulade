@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,7 @@ import io.github.l0gic0l.roulade.data.LookStore
 import io.github.l0gic0l.roulade.data.Outcome
 import io.github.l0gic0l.roulade.data.OutcomeStore
 import io.github.l0gic0l.roulade.data.UiPrefs
+import io.github.l0gic0l.roulade.dsp.PointMotion
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
 import io.github.l0gic0l.roulade.video.Clip
@@ -32,8 +34,11 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.l0gic0l.roulade.work.Work
@@ -141,6 +146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 clip = c
                 thumbnail = thumb
                 spectrum = null
+                forgetPoint()
                 fitBandToClip(c)
                 screen = Screen.Analyze
             } catch (e: Exception) {
@@ -212,6 +218,92 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 scanning = false
             }
         }
+    }
+
+    // One point
+    /** The place to measure, as fractions of the picture as it is seen, from the left and from the top. */
+    var point by mutableStateOf<Offset?>(null)
+        private set
+    /** The two ends of something in the picture of which the length is known. */
+    var known by mutableStateOf<List<Offset>>(emptyList())
+        private set
+    var knownMm by mutableStateOf<Double?>(null)
+    /** Whether the next touches set the ends of a known length, and not the point. */
+    var marking by mutableStateOf(false)
+        private set
+    var pointMotion by mutableStateOf<PointMotion?>(null)
+        private set
+    /** How far the measuring is, or null when there is none. */
+    var pointProgress by mutableStateOf<Float?>(null)
+        private set
+    private var pointJob: Job? = null
+
+    /** The picture was touched at [at]. */
+    fun touchPicture(at: Offset) {
+        if (marking) {
+            known = if (known.size >= 2) listOf(at) else known + at
+            if (known.size == 2) marking = false
+        } else {
+            pointJob?.cancel()
+            point = at
+            pointMotion = null
+        }
+    }
+
+    fun markLength(on: Boolean) {
+        marking = on
+        known = emptyList()
+    }
+
+    /** Millimetres per pixel of the video, once a known length is marked. It holds for what is as far away as that. */
+    val mmPerPixel: Double? get() {
+        val info = clip?.info ?: return null
+        val mm = knownMm?.takeIf { it > 0 } ?: return null
+        if (known.size < 2) return null
+        val (w, h) = if (info.rotation % 180 == 0) info.width to info.height else info.height to info.width
+        val pixels = hypot((known[1].x - known[0].x) * w, (known[1].y - known[0].y) * h)
+        return if (pixels < 2) null else mm / pixels
+    }
+
+    private fun forgetPoint() {
+        pointJob?.cancel()
+        point = null
+        pointMotion = null
+        markLength(false)
+        knownMm = null
+    }
+
+    fun measurePoint() {
+        val c = clip ?: return
+        val at = point ?: return
+        pointJob?.cancel()
+        pointMotion = null
+        pointProgress = 0f
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val me = coroutineContext[Job]
+            try {
+                val found = FrequencyScanner(context).follow(
+                    c, at.x, at.y, clipFps, settings.trimStartS, settings.trimEndS, settings.rejectCameraShake,
+                ) { if (pointJob === me) pointProgress = it }
+                pointMotion = found
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = "Couldn't measure that point: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                if (pointJob === me) pointProgress = null
+            }
+        }
+        pointJob = job
+        job.start()
+    }
+
+    /** Shares the way of the point as a table. */
+    fun sharePointIntent(): Intent? {
+        val m = pointMotion ?: return null
+        val file = File(context.cacheDir, "point.csv")
+        file.writeText(m.csv(mmPerPixel))
+        return shareIntent(listOf(file), "text/csv", "Share movement")
     }
 
     // Processing

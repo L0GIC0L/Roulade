@@ -1,5 +1,8 @@
 package io.github.l0gic0l.roulade.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
@@ -159,15 +162,62 @@ class AppTest {
         assertTrue(box("Run summary").left >= box("Share").right)
     }
 
+    /** Touching the picture sets the point, or the ends of a known length, and the result is then in millimetres too. */
+    @Test
+    fun aPointIsChosenAndMeasured() {
+        open()
+        clip()
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Measure this point"))
+        compose.onNodeWithText("Measure this point").assertIsNotEnabled()
+        fun touch(x: Float, y: Float) {
+            compose.onNodeWithContentDescription("Picture to choose a point in").performTouchInput { click(Offset(width * x, height * y)) }
+            compose.waitForIdle()
+        }
+        touch(0.25f, 0.5f)
+        assertEquals(0.25f, model.point!!.x, 0.01f); assertEquals(0.5f, model.point!!.y, 0.01f)
+        go("Mark a known length")
+        touch(0.25f, 0.6f); touch(0.75f, 0.6f)
+        assertEquals("the point stays", 0.5f, model.point!!.y, 0.01f)
+        assertTrue(!model.marking && model.known.size == 2)
+        list.performScrollToNode(hasSetTextAction() and hasText("Its length"))
+        compose.onNode(hasSetTextAction() and hasText("Its length")).performTextInput("1920")
+        compose.waitForIdle()
+        assertEquals("half of 1920 pixels", 2.0, model.mmPerPixel!!, 0.05)
+        compose.runOnUiThread { model.showSamplePoint() }
+        compose.waitForIdle()
+        list.performScrollToNode(hasText("One point"))
+        compose.waitForIdle()
+        picture("light-point")
+        list.performScrollToNode(hasText("Share movement as CSV"))
+        compose.waitForIdle()
+        picture("light-point-result")
+        compose.onNodeWithText("2.1 Hz").assertExists()
+        list.performScrollToNode(hasText("One point"))
+        touch(0.5f, 0.1f)
+        assertEquals("another point has no result yet", null, model.pointMotion)
+    }
+
+    @Test
+    fun numbersShowNoMoreThanIsKnown() {
+        assertEquals("0.42 (0.03)", io.github.l0gic0l.roulade.ui.screens.withError(0.4217, 0.031))
+        assertEquals("12 (2)", io.github.l0gic0l.roulade.ui.screens.withError(12.3, 2.1))
+        assertEquals("0.0021", io.github.l0gic0l.roulade.ui.screens.digits(0.00213))
+        assertEquals("1.3", io.github.l0gic0l.roulade.ui.screens.digits(1.26)); assertEquals("240", io.github.l0gic0l.roulade.ui.screens.digits(240.2))
+        assertEquals(0.5, io.github.l0gic0l.roulade.ui.components.roundUp(0.31), 1e-9); assertEquals(20.0, io.github.l0gic0l.roulade.ui.components.roundUp(12.0), 1e-9)
+    }
+
     @Test
     fun aChoiceAndASwitchChangeTheAnalysis() {
         open()
         clip()
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
         list.performScrollToNode(hasText("Output"))
+        compose.onNodeWithText("1080p").performScrollTo()
         go("1080p")
         assertEquals(1080, model.settings.shortSide)
         val before = model.settings.grayscale
+        compose.onNodeWithText("Black & white").performScrollTo()
         go("Black & white")
         assertEquals(!before, model.settings.grayscale)
     }
