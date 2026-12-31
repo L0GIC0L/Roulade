@@ -1,0 +1,3 @@
+- Processing goes on when you leave the app or turn the screen off
+- A notice shows how far it is and how long it will take, and can cancel it. Another one says when the video is ready
+- Open the app again and it is where the work is, or shows the finished video

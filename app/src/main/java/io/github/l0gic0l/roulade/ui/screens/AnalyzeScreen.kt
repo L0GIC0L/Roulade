@@ -87,6 +87,12 @@ import io.github.l0gic0l.roulade.ui.theme.corner
 import io.github.l0gic0l.roulade.video.outputSize
 import kotlin.math.PI
 import kotlin.math.roundToInt
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,7 +119,7 @@ fun AnalyzeScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = vm::start,
+                onClick = rememberStart(vm::start),
                 // Makes room for the settings under it once they are scrolled.
                 expanded = scroll.state.collapsedFraction < 0.5f,
                 icon = { Icon(Icons.Outlined.AutoAwesome, "Amplify") },
@@ -437,5 +443,16 @@ private fun OutputSection(vm: AppViewModel, s: AnalysisSettings) {
             Spacer(Modifier.width(6.dp))
             Hint("Settings are remembered for next time.")
         }
+    }
+}
+
+/** Asks once whether notices may be shown, as they tell how far the work is while the app is closed. It starts whatever the answer. */
+@Composable
+private fun rememberStart(start: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { start() }
+    return {
+        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) start()
+        else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

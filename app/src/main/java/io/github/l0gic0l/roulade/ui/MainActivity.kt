@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import io.github.l0gic0l.roulade.ui.motion.AnimationSpeed
+import io.github.l0gic0l.roulade.work.Workshop
+import io.github.l0gic0l.roulade.work.WorkshopService
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,5 +22,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AnimationSpeed.refresh(this)
+        Workshop.watched = true
+        WorkshopService.forget(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Workshop.watched = false
     }
 }

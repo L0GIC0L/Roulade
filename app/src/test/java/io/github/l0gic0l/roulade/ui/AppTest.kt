@@ -35,12 +35,15 @@ import io.github.l0gic0l.roulade.ui.screens.RecordButton
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 
 /** The whole app on made-up recordings. With -Proborazzi.test.record=true it leaves pictures in src/test/screenshots. */
 @RunWith(RobolectricTestRunner::class)
@@ -58,6 +61,8 @@ class AppTest {
         compose.setContent { RouladeApp(model, fold) }
         compose.waitForIdle()
     }
+
+    @After fun close() { if (::model.isInitialized) model.viewModelScope.cancel() }
 
     private fun go(text: String) {
         compose.onAllNodesWithText(text).onFirst().performClick()

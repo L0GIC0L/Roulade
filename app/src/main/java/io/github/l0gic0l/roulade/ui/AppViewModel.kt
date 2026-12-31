@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,10 +23,8 @@ import io.github.l0gic0l.roulade.data.OutcomeStore
 import io.github.l0gic0l.roulade.data.UiPrefs
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
-import io.github.l0gic0l.roulade.video.AmplifyReport
 import io.github.l0gic0l.roulade.video.Clip
 import io.github.l0gic0l.roulade.video.FrequencyScanner
-import io.github.l0gic0l.roulade.video.VideoAmplifier
 import io.github.l0gic0l.roulade.ui.screens.factsOf
 import io.github.l0gic0l.roulade.ui.screens.numbersOf
 import io.github.l0gic0l.roulade.video.VideoInfo
@@ -37,9 +34,10 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.l0gic0l.roulade.work.Work
+import io.github.l0gic0l.roulade.work.Workshop
 
 enum class Screen { Home, Capture, Analyze, Processing, Result, Settings }
 
@@ -229,7 +227,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether [result] was made just now, from the clip that is still open. */
     var fresh by mutableStateOf(false)
         private set
-    private var job: Job? = null
     /** Where results are in the gallery already, by file. */
     private val saved = HashMap<File, Uri>()
 
@@ -241,48 +238,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun start() {
         val c = clip ?: return
         problem()?.let { error = it; return }
-        progress = 0f
-        etaSeconds = null
-        stage = "Starting"
-        screen = Screen.Processing
-        val started = SystemClock.elapsedRealtime()
-        job = viewModelScope.launch {
-            try {
-                val made = File(context.cacheDir, "amplified.mp4")
-                val used = settings
-                val report = VideoAmplifier(context).amplify(c, used, made) { st, p ->
-                    stage = st
-                    progress = p
-                    val elapsed = (SystemClock.elapsedRealtime() - started) / 1000.0
-                    etaSeconds = if (p > 0.03f) ((elapsed / p) - elapsed).toInt().coerceAtLeast(0) else null
-                }
-                result = withContext(Dispatchers.IO) { keep(made, c, used, report) }
-                fresh = true
+        Workshop.start(context, c, settings, clipFps)
+    }
+
+    /** Shows how far the work is, and where it led, also when that happened while the app was closed. */
+    private fun follow(w: Work?) {
+        when (w) {
+            null -> return
+            is Work.Running -> {
+                stage = w.stage
+                progress = w.progress
+                etaSeconds = w.etaSeconds
+                screen = Screen.Processing
+                return
+            }
+            is Work.Done -> {
+                result = w.outcome
+                fresh = clip != null
                 refreshResults()
                 screen = Screen.Result
-            } catch (e: CancellationException) {
-                screen = Screen.Analyze
-                throw e
-            } catch (e: Throwable) {
-                error = when (e) {
-                    is OutOfMemoryError -> "Ran out of memory. Pick a lower output resolution or filter order."
-                    else -> "Processing failed: ${e.message ?: e.javaClass.simpleName}"
-                }
-                screen = Screen.Analyze
             }
+            is Work.Failed -> { error = w.why; screen = if (clip != null) Screen.Analyze else Screen.Home }
+            Work.Cancelled -> screen = if (clip != null) Screen.Analyze else Screen.Home
         }
+        Workshop.seen()
     }
 
-    private fun keep(made: File, c: Clip, s: AnalysisSettings, r: AmplifyReport): Outcome = outcomes.add(
-        made, c.name,
-        aspect = if (c.info.rotation % 180 == 0) r.width.toFloat() / r.height else r.height.toFloat() / r.width,
-        numbers = numbersOf(r, s), facts = factsOf(r, s, clipFps), notes = r.notes,
-        source = c.uri.toString(), sourceAspect = c.info.displayAspect,
-    )
-
-    fun cancel() {
-        job?.cancel()
+    init {
+        viewModelScope.launch { Workshop.work.collect(::follow) }
     }
+
+    fun cancel() = Workshop.cancel()
 
     fun saveResult() {
         val video = result?.video ?: return
