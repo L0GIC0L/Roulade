@@ -1,11 +1,8 @@
 package io.github.l0gic0l.roulade.dsp
 
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Tuning for [RieszMagnifier]. */
@@ -140,74 +137,55 @@ class RieszMagnifier(
         val first = firstFrame
         val secs = sections
 
-        // 1) Riesz transform, phase difference to the previous frame, temporal band-pass.
+        // 1) Riesz transform, phase difference to the previous frame, temporal band-pass. Each step goes along a whole row
+        // before the next one begins: simple loops over few arrays run several pixels at once.
+        val prevReal = s.prevReal
+        val prevX = s.prevX
+        val prevY = s.prevY
+        val numCos = s.numCos
+        val numSin = s.numSin
+        val amplitude = s.amplitude
+        val phaseCos = s.phaseCos
+        val phaseSin = s.phaseSin
         Parallel.forRange(h) { y0, y1 ->
             for (y in y0 until y1) {
                 val row = y * w
-                val up = (if (y > 0) y - 1 else 0) * w
-                val down = (if (y < h - 1) y + 1 else h - 1) * w
-                for (x in 0 until w) {
-                    val i = row + x
-                    val left = if (x > 0) x - 1 else 0
-                    val right = if (x < w - 1) x + 1 else w - 1
+                val end = row + w
+                val up = if (y > 0) -w else 0
+                val down = if (y < h - 1) w else 0
+                // The first frame is compared with itself.
+                if (first) for (i in row until end) {
+                    prevReal[i] = band[i]
+                    prevX[i] = 0.5f * (band[if (i > row) i - 1 else i] - band[if (i < end - 1) i + 1 else i])
+                    prevY[i] = 0.5f * (band[i + up] - band[i + down])
+                }
+                difference(s, band, row, if (w > 1) 1 else 0, 0, up, down)
+                for (i in row + 1 until end - 1) difference(s, band, i, 1, -1, up, down)
+                if (w > 1) difference(s, band, end - 1, 0, -1, up, down)
 
-                    val cr = band[i]
-                    val cx = 0.5f * (band[row + left] - band[row + right])
-                    val cy = 0.5f * (band[up + x] - band[down + x])
-
-                    val pr: Float
-                    val px: Float
-                    val py: Float
-                    if (first) {
-                        pr = cr; px = cx; py = cy
-                    } else {
-                        pr = s.prevReal[i]; px = s.prevX[i]; py = s.prevY[i]
-                    }
-                    s.prevReal[i] = cr
-                    s.prevX[i] = cx
-                    s.prevY[i] = cy
-
-                    // q_current * conj(q_previous)
-                    val qr = cr * pr + cx * px + cy * py
-                    val qx = -cr * px + pr * cx
-                    val qy = -cr * py + pr * cy
-                    val orient = sqrt(qx * qx + qy * qy)
-                    val qAmp = sqrt(qr * qr + orient * orient)
-
-                    var pc = s.phaseCos[i]
-                    var ps = s.phaseSin[i]
+                for (i in row until end) {
+                    val qr = amplitude[i]
+                    val qx = numCos[i]
+                    val qy = numSin[i]
+                    val orientSq = qx * qx + qy * qy
+                    val orient = sqrt(orientSq)
                     if (orient > EPS) {
                         // atan2 stays accurate for tiny angles, unlike acos(qr / |q|).
-                        val dPhase = atan2(orient, qr)
-                        pc += dPhase * qx / orient
-                        ps += dPhase * qy / orient
-                        s.phaseCos[i] = pc
-                        s.phaseSin[i] = ps
+                        val perOrient = Trig.atan2Upper(orient, qr) / orient
+                        phaseCos[i] += perOrient * qx
+                        phaseSin[i] += perOrient * qy
                     }
-
-                    var fc = pc
-                    var fs = ps
-                    for (k in secs.indices) {
-                        val sec = secs[k]
-                        val r0c = s.regCos[2 * k]
-                        val r1c = s.regCos[2 * k + 1]
-                        val yc = sec.b0 * fc + r0c[i]
-                        r0c[i] = sec.b1 * fc + r1c[i] - sec.a1 * yc
-                        r1c[i] = sec.b2 * fc - sec.a2 * yc
-                        fc = yc
-
-                        val r0s = s.regSin[2 * k]
-                        val r1s = s.regSin[2 * k + 1]
-                        val ys = sec.b0 * fs + r0s[i]
-                        r0s[i] = sec.b1 * fs + r1s[i] - sec.a1 * ys
-                        r1s[i] = sec.b2 * fs - sec.a2 * ys
-                        fs = ys
-                    }
-
-                    val amp = sqrt(qAmp)
-                    s.amplitude[i] = amp
-                    s.numCos[i] = fc * amp
-                    s.numSin[i] = fs * amp
+                    numCos[i] = phaseCos[i]
+                    numSin[i] = phaseSin[i]
+                    amplitude[i] = sqrt(sqrt(qr * qr + orientSq))
+                }
+                for (k in secs.indices) {
+                    filterRow(secs[k], numCos, s.regCos[2 * k], s.regCos[2 * k + 1], row, end)
+                    filterRow(secs[k], numSin, s.regSin[2 * k], s.regSin[2 * k + 1], row, end)
+                }
+                for (i in row until end) {
+                    numCos[i] *= amplitude[i]
+                    numSin[i] *= amplitude[i]
                 }
             }
         }
@@ -243,9 +221,9 @@ class RieszMagnifier(
         val limit = options.phaseLimit
         Parallel.forRange(s.n, minChunk = 4096) { start, end ->
             for (i in start until end) {
-                val den = s.amplitude[i] + EPS
-                var pc = alpha * s.numCos[i] / den
-                var ps = alpha * s.numSin[i] / den
+                val den = amplitude[i] + EPS
+                var pc = alpha * numCos[i] / den
+                var ps = alpha * numSin[i] / den
                 var mag = sqrt(pc * pc + ps * ps)
                 if (limit > 0f && mag > limit) {
                     val scale = limit / mag
@@ -254,10 +232,48 @@ class RieszMagnifier(
                     mag = limit
                 }
                 if (mag > EPS) {
-                    val sinOverMag = sin(mag) / mag
-                    band[i] = cos(mag) * band[i] - sinOverMag * (pc * s.prevX[i] + ps * s.prevY[i])
+                    val turns = Trig.halfTurns(mag)
+                    val rest = Trig.rest(mag, turns)
+                    val shifted = Trig.cos(rest) * band[i] - Trig.sin(rest) / mag * (pc * prevX[i] + ps * prevY[i])
+                    band[i] = if (turns and 1 == 0) shifted else -shifted
                 }
             }
+        }
+    }
+
+    /**
+     * The Riesz transform of [band] at [i], and its product with the conjugate of the previous frame's: the real part goes into
+     * the amplitude for now, and the other two into the phase sums. [right], [left], [up] and [down] lead to the neighbours.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    private inline fun difference(s: Level, band: FloatArray, i: Int, right: Int, left: Int, up: Int, down: Int) {
+        val cr = band[i]
+        val cx = 0.5f * (band[i + left] - band[i + right])
+        val cy = 0.5f * (band[i + up] - band[i + down])
+        val pr = s.prevReal[i]
+        val px = s.prevX[i]
+        val py = s.prevY[i]
+        s.prevReal[i] = cr
+        s.prevX[i] = cx
+        s.prevY[i] = cy
+        s.amplitude[i] = cr * pr + cx * px + cy * py
+        s.numCos[i] = pr * cx - cr * px
+        s.numSin[i] = pr * cy - cr * py
+    }
+
+    /** One section of the band-pass for the pixels from [start] to [end], each with its own two registers. */
+    private fun filterRow(sec: Biquad, x: FloatArray, r0: FloatArray, r1: FloatArray, start: Int, end: Int) {
+        val b0 = sec.b0
+        val b1 = sec.b1
+        val b2 = sec.b2
+        val a1 = sec.a1
+        val a2 = sec.a2
+        for (i in start until end) {
+            val v = x[i]
+            val y = b0 * v + r0[i]
+            r0[i] = b1 * v + r1[i] - a1 * y
+            r1[i] = b2 * v - a2 * y
+            x[i] = y
         }
     }
 

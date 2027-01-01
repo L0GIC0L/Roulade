@@ -1,0 +1,1 @@
+- Faster: amplifying a picture takes less than half the computing time it did, with the same result. Reading and writing the video takes as long as before
