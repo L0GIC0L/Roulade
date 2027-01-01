@@ -14,15 +14,15 @@ a visual aid until it has been checked against something known.
   in pixels, and in millimetres once a known length in the picture is marked.
 - **0.8.0, faster.** Amplifying a frame of 720 x 1280 went from 55 to 23 milliseconds on a computer with four cores, with the
   same picture to within a hundredth of a grey level. Not measured on a phone yet.
+- **0.9.0, side by side.** Original and result in one picture with a line to drag, frame by frame in step.
 
 ## Next
 
-- **0.9.0, side by side.** The original over the amplified video with a line to drag.
+- **0.10.0, bands of your own.** Frequency bands saved under a name, for what is measured again and again.
 
 ## Later
 
 - A report of one page: picture, spectrum, peaks and settings, as a PDF.
-- Presets of your own for the frequency band.
 - A preview of a second or two before the whole clip is processed.
 - Cameras that record 120 and 240 frames a second in the app itself.
 

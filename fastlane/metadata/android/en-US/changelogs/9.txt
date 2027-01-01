@@ -1,0 +1,2 @@
+- New: Compare. Original and result in one picture, with a line to drag between them, in step frame by frame
+- It works for videos made with this version or later, unless they show both sides already

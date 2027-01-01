@@ -44,7 +44,7 @@ holds the signing key in Base64. Without it, or with another key than the latest
    **Or open a video** from the gallery, for example a 120/240 fps slow-motion clip.
 2. **Analyse.** Choose the frequency band, or let the frequency finder suggest one. Adjust
    amplification, stabilisation, timing and output, then tap **Amplify**.
-3. **Review.** Toggle Result/Original, read the run summary, then save to Movies/Roulade or share.
+3. **Review.** Switch between result and original, or compare both in one picture with a line to drag, read the run summary, then save to Movies/Roulade or share.
    Every result stays on the home screen, with how it was made, until you delete it.
 
 ## Settings of a clip

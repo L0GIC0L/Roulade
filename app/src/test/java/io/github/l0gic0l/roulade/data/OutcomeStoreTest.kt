@@ -21,7 +21,7 @@ class OutcomeStoreTest {
 
     private fun add(name: String, now: Long): Outcome {
         val made = folder.newFile("$name.tmp").apply { writeText(name) }
-        return store.add(made, name, 1.5f, listOf("Band" to "1–4 Hz"), listOf("Not stabilised"), listOf("A note"), "file:///a.mp4", 0.5f, now)
+        return store.add(made, name, 1.5f, listOf("Band" to "1–4 Hz"), listOf("Not stabilised"), listOf("A note"), "file:///a.mp4", 0.5f, if (name == "Bridge") null else Pairing(1_500_000, 0.25f, 0.9f, 90), now)
             .also { assertFalse(made.exists()) }
     }
 
@@ -30,7 +30,9 @@ class OutcomeStoreTest {
         add("Bridge", 1000); add("Pipe", 2000); add("Mast", 2000)
         val all = OutcomeStore(dir).all()
         assertEquals(setOf("Pipe", "Mast"), all.take(2).map { it.name }.toSet())
+        assertEquals(Pairing(1_500_000, 0.25f, 0.9f, 90), all[0].pairing)
         val bridge = all.last()
+        assertEquals("as results from before 0.9", null, bridge.pairing)
         assertEquals("Bridge", bridge.video.readText())
         assertEquals(listOf("Band" to "1–4 Hz"), bridge.numbers)
         assertEquals(listOf("Not stabilised"), bridge.facts); assertEquals(listOf("A note"), bridge.notes)

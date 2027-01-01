@@ -95,6 +95,6 @@ object Workshop {
         made, c.name,
         aspect = if (c.info.rotation % 180 == 0) r.width.toFloat() / r.height else r.height.toFloat() / r.width,
         numbers = numbersOf(r, s), facts = factsOf(r, s, fps), notes = r.notes,
-        source = c.uri.toString(), sourceAspect = c.info.displayAspect,
+        source = c.uri.toString(), sourceAspect = c.info.displayAspect, pairing = r.pairing,
     )
 }

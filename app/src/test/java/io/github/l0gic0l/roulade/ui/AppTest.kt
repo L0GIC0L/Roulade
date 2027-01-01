@@ -1,6 +1,7 @@
 package io.github.l0gic0l.roulade.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import android.app.Application
@@ -146,6 +147,39 @@ class AppTest {
         compose.onNodeWithContentDescription("Delete result").performClick()
         go("Delete")
         assertTrue(model.results.isEmpty())
+    }
+
+    /** Original and result in one picture, with a line that follows the finger. */
+    @Test
+    fun originalAndResultAreCompared() {
+        open()
+        clip()
+        val asked = mutableListOf<Float>()
+        model.compare = { _, at -> asked += at; sampleComparison().let { if (asked.size == 1) io.github.l0gic0l.roulade.video.Comparison(it.frames.take(1), it.stepMs) else it } }
+        compose.runOnUiThread { model.showSampleResult() }
+        compose.waitForIdle()
+        go("Compare")
+        val both = compose.onNodeWithContentDescription("Original on the left of the line, result on the right")
+        both.assertExists()
+        // A moving picture is never idle here, so the first has one frame, and it is stopped before there are more.
+        both.performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Stopped").assertExists()
+        both.performTouchInput { swipe(center, Offset(width * 0.1f, height / 2f), 200) }
+        compose.waitForIdle()
+        assertEquals(0.1f, both.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current, 0.03f)
+        compose.onAllNodesWithText("Original").assertCountEquals(1)
+        both.performTouchInput { swipe(Offset(width * 0.1f, height / 2f), Offset(width * 0.4f, height / 2f), 200) }
+        compose.waitForIdle()
+        assertEquals(listOf(0f), asked)
+        compose.onNodeWithContentDescription("Which part of the video is compared").performTouchInput { click(Offset(width * 0.3f, height / 2f)) }
+        compose.waitForIdle()
+        assertEquals(0.3f, asked.last(), 0.05f)
+        picture("light-result-compare")
+        model.compare = { _, _ -> error("gone") }
+        compose.onNodeWithContentDescription("Which part of the video is compared").performTouchInput { click(Offset(width * 0.7f, height / 2f)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("These two cannot be compared. The clip may have been changed or moved.").assertExists()
     }
 
     /** Unfolded and flat, the two halves of a screen lie side by side. */
