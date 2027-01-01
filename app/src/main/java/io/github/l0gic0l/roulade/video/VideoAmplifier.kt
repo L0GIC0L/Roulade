@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
 import io.github.l0gic0l.roulade.analysis.ViewMode
+import io.github.l0gic0l.roulade.data.Pairing
 import io.github.l0gic0l.roulade.dsp.ImageOps
 import io.github.l0gic0l.roulade.dsp.MagnifierOptions
 import io.github.l0gic0l.roulade.dsp.Motion
@@ -34,6 +35,8 @@ data class AmplifyReport(
     /** RMS stabilisation correction in output pixels. */
     val correctionRmsPx: Float,
     val notes: List<String>,
+    /** How the frames belong to those of the clip, unless both are in the picture already. */
+    val pairing: Pairing? = null,
 )
 
 /**
@@ -160,6 +163,7 @@ class VideoAmplifier(private val context: Context) {
         var heat = FloatArray(0)
         var heatPeak = 0f
         var frames = 0
+        var firstUs = -1L
         var corrSq = 0.0
         val invZoom = if (stabilizer != null) 1f - 2f * settings.cropPercent / 100f else 1f
         val speed = settings.playbackSpeed.coerceIn(0.05f, 1f)
@@ -226,7 +230,8 @@ class VideoAmplifier(private val context: Context) {
                         }
                         val l = layout!!
                         l.compose(y, amplified, u, v, settings, heat, heatPeak)
-                        writer!!.write(l.y, l.u, l.v, ((pts - startUs) / speed).toLong())
+                        if (firstUs < 0) firstUs = pts
+                        writer!!.write(l.y, l.u, l.v, ((pts - firstUs) / speed).toLong())
                         frames++
                         onProgress(((pts - startUs).toFloat() / durationUs).coerceIn(0f, 0.99f))
                     }
@@ -241,6 +246,7 @@ class VideoAmplifier(private val context: Context) {
                 stabilized = stabilizer != null, sync = stabilizer?.sync,
                 correctionRmsPx = if (frames > 0) sqrt(corrSq / frames).toFloat() else 0f,
                 notes = emptyList(),
+                pairing = if (settings.viewMode == ViewMode.SIDE_BY_SIDE || frames == 0) null else Pairing(firstUs, speed, invZoom, info.rotation),
             )
         } finally {
             writer?.close()

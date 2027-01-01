@@ -25,6 +25,8 @@ import io.github.l0gic0l.roulade.data.UiPrefs
 import io.github.l0gic0l.roulade.dsp.PointMotion
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.stab.SensorLog
+import io.github.l0gic0l.roulade.video.Comparison
+import io.github.l0gic0l.roulade.video.Comparer
 import io.github.l0gic0l.roulade.video.Clip
 import io.github.l0gic0l.roulade.video.FrequencyScanner
 import io.github.l0gic0l.roulade.ui.screens.factsOf
@@ -114,6 +116,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val outcomes = OutcomeStore(File(app.filesDir, "results"))
     var results by mutableStateOf<List<Outcome>>(emptyList())
         private set
+
+    /** Reads a piece of a result and of its clip to compare them. Tests have pictures of their own. */
+    internal var compare: suspend (Outcome, Float) -> Comparison = { o, at -> Comparer(context).load(o, o.pairing!!, at) }
 
     fun refreshResults() { results = outcomes.all() }
 

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import io.github.l0gic0l.roulade.data.Outcome
+import io.github.l0gic0l.roulade.data.Pairing
 import io.github.l0gic0l.roulade.dsp.Spectrum
 import io.github.l0gic0l.roulade.ui.screens.factsOf
 import io.github.l0gic0l.roulade.ui.screens.numbersOf
@@ -52,9 +53,9 @@ fun AppViewModel.showSampleProgress() {
 }
 
 /** A finished run of [showSampleClip]; there is no video to play. */
-fun AppViewModel.showSampleResult() {
+fun AppViewModel.showSampleResult(source: String = "file:///sample.mp4") {
     val report = AmplifyReport(1280, 720, 372, true, SyncResult(-35f, 0.91f, true, 0, 1f, 1f, 1f), 3.4f, emptyList())
-    set("setResult", Outcome(File("sample.mp4"), "Footbridge", java.util.Date(1_760_000_000_000L), 16f / 9, numbersOf(report, settings), factsOf(report, settings, clipFps), report.notes, "file:///sample.mp4", 16f / 9))
+    set("setResult", Outcome(File("sample.mp4"), "Footbridge", java.util.Date(1_760_000_000_000L), 16f / 9, numbersOf(report, settings), factsOf(report, settings, clipFps), report.notes, source, 16f / 9, Pairing(0, 1f, 1f, 0)))
     set("setFresh", true)
     screen = Screen.Result
 }
@@ -67,6 +68,12 @@ fun AppViewModel.showSampleClip() {
     set("setSpectrum", Spectrum(hz, FloatArray(300) { i -> (exp(-abs(hz[i] - 2.1f) * 6) + 0.2f * exp(-abs(hz[i] - 6.4f) * 5) + 0.0004f).coerceAtMost(1f) }, listOf(2.1f, 6.4f)))
     screen = Screen.Analyze
 }
+
+/** The footbridge as it is and as it is when amplified, which here only tilts it. */
+fun sampleComparison() = io.github.l0gic0l.roulade.video.Comparison(List(4) { i ->
+    val p = samplePicture()
+    p to Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.rgb(176, 200, 214)); rotate(4f + i, 480f, 270f); drawBitmap(p, 0f, 0f, null) } }
+}, 33f)
 
 /** A point on the hand rail that was measured, with a known length beside it. */
 fun AppViewModel.showSamplePoint() {

@@ -41,9 +41,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -51,8 +53,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +65,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.l0gic0l.roulade.analysis.AnalysisSettings
@@ -71,6 +78,7 @@ import io.github.l0gic0l.roulade.ui.Screen
 import io.github.l0gic0l.roulade.ui.adaptive.HingeSplit
 import io.github.l0gic0l.roulade.ui.adaptive.currentFold
 import io.github.l0gic0l.roulade.ui.components.ChoiceRow
+import io.github.l0gic0l.roulade.ui.components.CompareView
 import io.github.l0gic0l.roulade.ui.components.TwoColumns
 import io.github.l0gic0l.roulade.ui.expressive.Fitting
 import io.github.l0gic0l.roulade.ui.expressive.RollingText
@@ -81,9 +89,11 @@ import io.github.l0gic0l.roulade.ui.expressive.stackShape
 import io.github.l0gic0l.roulade.ui.motion.decorativeMotion
 import io.github.l0gic0l.roulade.ui.theme.corner
 import io.github.l0gic0l.roulade.video.AmplifyReport
+import io.github.l0gic0l.roulade.video.Comparison
+import io.github.l0gic0l.roulade.work.timeLeft
 import java.io.File
 import kotlin.math.roundToInt
-import io.github.l0gic0l.roulade.work.timeLeft
+import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -143,7 +153,9 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     val source = remember(outcome) { Uri.parse(outcome.source).takeIf { fresh || it.scheme == "file" && it.path?.let(::File)?.exists() == true } }
     val leave = { vm.screen = if (fresh) Screen.Analyze else Screen.Home }
     val context = LocalContext.current
-    var showOriginal by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableStateOf(View.RESULT) }
+    // Where the piece that is compared begins, as part of the result.
+    var piece by rememberSaveable { mutableFloatStateOf(0f) }
     BackHandler(onBack = leave)
 
     Scaffold(
@@ -167,12 +179,12 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
         val watch = @Composable {
             if (source != null) ChoiceRow(
                 label = null,
-                options = listOf(false, true),
-                selected = showOriginal,
-                labelOf = { if (it) "Original" else "Result" },
-                onSelect = { showOriginal = it },
+                options = View.entries.filter { it != View.COMPARE || outcome.pairing != null },
+                selected = view,
+                labelOf = { it.label },
+                onSelect = { view = it },
             )
-            val original = source.takeIf { showOriginal }
+            val original = source.takeIf { view == View.ORIGINAL }
             val aspect = if (original != null) outcome.sourceAspect else outcome.aspect
             Card(
                 shape = corner(28.dp),
@@ -183,8 +195,14 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     Modifier.fillMaxWidth().heightIn(max = 460.dp).padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoopingVideo(original ?: Uri.fromFile(outcome.video), Modifier.aspectRatio(aspect))
+                    if (view == View.COMPARE) Compared(vm, outcome, piece, Modifier.aspectRatio(aspect))
+                    else LoopingVideo(original ?: Uri.fromFile(outcome.video), Modifier.aspectRatio(aspect))
                 }
+            }
+            if (view == View.COMPARE) {
+                var at by remember { mutableFloatStateOf(piece) }
+                Slider(at, { at = it }, onValueChangeFinished = { piece = at }, modifier = Modifier.semantics { contentDescription = "Which part of the video is compared" })
+                Text("A few seconds, over and over. Drag the line across the picture, and tap it to stop. The slider picks another part of the video.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = vm::saveResult, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(56.dp)) {
@@ -233,6 +251,24 @@ fun ResultScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 else -> page(Modifier.fillMaxSize()) { watch(); about() }
             }
         }
+    }
+}
+
+private enum class View(val label: String) { RESULT("Result"), ORIGINAL("Original"), COMPARE("Compare") }
+
+/** Both videos in one picture, once their frames are read. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Compared(vm: AppViewModel, o: Outcome, at: Float, modifier: Modifier) {
+    val read by produceState<Result<Comparison>?>(null, o, at) {
+        value = null
+        value = try { Result.success(vm.compare(o, at)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+    val now = read
+    val ready = now?.getOrNull()
+    if (ready != null) CompareView(ready, modifier)
+    else Box(modifier, contentAlignment = Alignment.Center) {
+        if (now == null) LoadingIndicator() else Text("These two cannot be compared. The clip may have been changed or moved.", Modifier.padding(24.dp), textAlign = TextAlign.Center)
     }
 }
 

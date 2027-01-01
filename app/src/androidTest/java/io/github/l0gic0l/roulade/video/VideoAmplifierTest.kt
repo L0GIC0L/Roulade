@@ -1,5 +1,10 @@
 package io.github.l0gic0l.roulade.video
 
+import kotlin.math.abs
+import java.util.Date
+import io.github.l0gic0l.roulade.data.Outcome
+import android.util.Log
+import android.graphics.Color
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -41,6 +46,40 @@ class VideoAmplifierTest {
         assertTrue("output has $outFrames of $inFrames frames", outFrames >= inFrames - 2)
         assertTrue("bar moved $inAmp px in, $outAmp px out", outAmp > 5 * inAmp)
     }
+
+    /** Each frame of the result is shown beside the very frame of the clip it was made of, also when it was cut and slowed down. */
+    @Test
+    fun comparesFrameByFrame() = runBlocking {
+        // A bar that is eight pixels further on in every frame, so that its place tells which frame it is.
+        val w = 320; val h = 176; val count = 75
+        val input = File(context.cacheDir, "counting.mp4")
+        FrameWriter(input, w, h, 30f, 0.5f, 0).use { writer ->
+            val gray = FloatArray(w * h / 4) { 128f }
+            for (i in 0 until count) writer.write(FloatArray(w * h) { p -> if (p % w in place(i) until place(i) + 16) 220f else 40f }, gray, gray, i * 1_000_000L / 30)
+            writer.finish()
+        }
+        val (info, _) = VideoInfo.probe(context, Uri.fromFile(input))
+        val output = File(context.cacheDir, "compared.mp4")
+        // Hardly amplified, so that a frame and its original look the same.
+        val settings = AnalysisSettings(alpha = 0.01f, lowHz = 2.0, highHz = 4.5, captureFps = 30.0, shortSide = 176, stabilize = false, trimStartS = 0.5f, playbackSpeed = 0.25f)
+        val report = VideoAmplifier(context).amplify(Clip(Uri.fromFile(input), info, null, "test"), settings, output) { _, _ -> }
+        val pairing = report.pairing!!
+        val o = Outcome(output, "", Date(), 16f / 9, emptyList(), emptyList(), emptyList(), Uri.fromFile(input).toString(), 16f / 9, pairing)
+        for (at in listOf(0f, 0.5f)) {
+            val c = Comparer(context).load(o, pairing, at)
+            assertEquals(133.3f, c.stepMs, 2f)
+            val found = c.frames.map { (a, b) -> bar(a) to bar(b) }
+            Log.i("RouladeTest", "compared at $at: $found")
+            assertTrue("${found.size} frames", found.size >= 25)
+            assertTrue("$found", found.all { (a, b) -> abs(a - b) <= 2 })
+            if (at == 0f) assertEquals("the first is that at half a second", place(15) + 7.5f, found[0].first, 3f)
+        }
+    }
+
+    private fun place(frame: Int) = frame % 36 * 8
+
+    /** The middle of the bright columns half way down. */
+    private fun bar(b: Bitmap): Float = (0 until b.width).filter { Color.green(b.getPixel(it, b.height / 2)) > 128 }.average().toFloat()
 
     /**
      * The bar swings up and down at 3 Hz and not to the side. It was drawn with 0.3 pixels (see tools/make_test_clip.py),
