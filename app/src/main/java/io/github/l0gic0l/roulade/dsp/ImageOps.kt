@@ -41,21 +41,26 @@ internal object ImageOps {
                 val out = y * dw
                 for (x in 0 until dw) {
                     val c = 2 * x
-                    var acc = 0f
-                    for (t in 0 until 5) acc += k[t] * src[row + reflect(c + t - 2, w)]
-                    tmp[out + x] = acc
+                    val i = row + c
+                    tmp[out + x] = if (c >= 2 && c < w - 2) {
+                        (src[i - 2] + src[i + 2] + 4f * (src[i - 1] + src[i + 1]) + 6f * src[i]) * (1f / 16)
+                    } else {
+                        var acc = 0f
+                        for (t in 0 until 5) acc += k[t] * src[row + reflect(c + t - 2, w)]
+                        acc
+                    }
                 }
             }
         }
         Parallel.forRange(dh) { y0, y1 ->
             for (y in y0 until y1) {
                 val out = y * dw
-                for (x in 0 until dw) dst[out + x] = 0f
-                for (t in 0 until 5) {
-                    val src0 = reflect(2 * y + t - 2, h) * dw
-                    val kt = k[t]
-                    for (x in 0 until dw) dst[out + x] += kt * tmp[src0 + x]
-                }
+                val a = reflect(2 * y - 2, h) * dw
+                val b = reflect(2 * y - 1, h) * dw
+                val c = reflect(2 * y, h) * dw
+                val d = reflect(2 * y + 1, h) * dw
+                val e = reflect(2 * y + 2, h) * dw
+                for (x in 0 until dw) dst[out + x] = (tmp[a + x] + tmp[e + x] + 4f * (tmp[b + x] + tmp[d + x]) + 6f * tmp[c + x]) * (1f / 16)
             }
         }
     }
@@ -73,27 +78,47 @@ internal object ImageOps {
             for (y in y0 until y1) {
                 val row = y * sw
                 val out = y * w
-                for (x in 0 until w) {
+                fun atEdge(x: Int): Float {
                     var acc = 0f
                     for (t in 0 until 5) {
                         val i = reflect(x + t - 2, w)
                         if (i and 1 == 0) acc += k[t] * src[row + (i shr 1)]
                     }
-                    tmp[out + x] = 2f * acc
+                    return 2f * acc
                 }
+                // Inside, every other pixel lies on a coarse one and the rest between two. Pairs begin at an even pixel.
+                var x = 2
+                while (x + 3 < w) {
+                    val i = row + (x shr 1)
+                    val here = src[i]
+                    val next = src[i + 1]
+                    tmp[out + x] = (src[i - 1] + 6f * here + next) * 0.125f
+                    tmp[out + x + 1] = (here + next) * 0.5f
+                    x += 2
+                }
+                for (edge in 0 until min(2, w)) tmp[out + edge] = atEdge(edge)
+                for (edge in x until w) tmp[out + edge] = atEdge(edge)
             }
         }
         // Vertical: w x sh -> w x h
         Parallel.forRange(h) { y0, y1 ->
             for (y in y0 until y1) {
                 val out = y * w
-                for (x in 0 until w) dst[out + x] = 0f
-                for (t in 0 until 5) {
-                    val i = reflect(y + t - 2, h)
-                    if (i and 1 != 0) continue
-                    val src0 = (i shr 1) * w
-                    val kt = 2f * k[t]
-                    for (x in 0 until w) dst[out + x] += kt * tmp[src0 + x]
+                if (y and 1 == 0 && y >= 2 && y < h - 2) {
+                    val here = (y shr 1) * w
+                    for (x in 0 until w) dst[out + x] = (tmp[here - w + x] + 6f * tmp[here + x] + tmp[here + w + x]) * 0.125f
+                } else if (y and 1 == 1 && y < h - 1) {
+                    val above = (y shr 1) * w
+                    for (x in 0 until w) dst[out + x] = (tmp[above + x] + tmp[above + w + x]) * 0.5f
+                } else {
+                    for (x in 0 until w) dst[out + x] = 0f
+                    for (t in 0 until 5) {
+                        val i = reflect(y + t - 2, h)
+                        if (i and 1 != 0) continue
+                        val src0 = (i shr 1) * w
+                        val kt = 2f * k[t]
+                        for (x in 0 until w) dst[out + x] += kt * tmp[src0 + x]
+                    }
                 }
             }
         }
@@ -111,39 +136,58 @@ internal object ImageOps {
         return taps
     }
 
-    /** Separable blur of [data] in place using [kernel]; edges are clamped. [tmp] is `w * h`. */
+    /** Separable blur of [data] in place using [kernel], which is the same on both sides; edges are clamped. [tmp] is `w * h`. */
     fun blur(data: FloatArray, w: Int, h: Int, kernel: FloatArray, tmp: FloatArray) {
         val r = kernel.size / 2
         // Horizontal pass: data -> tmp
         Parallel.forRange(h) { y0, y1 ->
             for (y in y0 until y1) {
                 val row = y * w
-                for (x in 0 until w) {
-                    var acc = 0f
-                    if (x >= r && x < w - r) {
-                        val base = row + x - r
-                        for (t in kernel.indices) acc += kernel[t] * data[base + t]
-                    } else {
-                        for (t in kernel.indices) {
-                            val xi = min(max(x + t - r, 0), w - 1)
-                            acc += kernel[t] * data[row + xi]
-                        }
-                    }
-                    tmp[row + x] = acc
-                }
+                for (x in 0 until min(r, w)) tmp[row + x] = clampedSum(data, row, w, x, kernel)
+                for (x in max(r, w - r) until w) tmp[row + x] = clampedSum(data, row, w, x, kernel)
+                if (w > 2 * r) addPairs(data, tmp, row + r, row + w - r, kernel, { -it }, { it })
             }
         }
         // Vertical pass: tmp -> data
         Parallel.forRange(h) { y0, y1 ->
             for (y in y0 until y1) {
                 val out = y * w
-                for (x in 0 until w) data[out + x] = 0f
-                for (t in kernel.indices) {
-                    val src0 = min(max(y + t - r, 0), h - 1) * w
-                    val kt = kernel[t]
-                    for (x in 0 until w) data[out + x] += kt * tmp[src0 + x]
-                }
+                addPairs(tmp, data, out, out + w, kernel, { t -> (max(y - t, 0) - y) * w }, { t -> (min(y + t, h - 1) - y) * w })
             }
+        }
+    }
+
+    private fun clampedSum(src: FloatArray, row: Int, w: Int, x: Int, kernel: FloatArray): Float {
+        val r = kernel.size / 2
+        var acc = 0f
+        for (t in kernel.indices) acc += kernel[t] * src[row + min(max(x + t - r, 0), w - 1)]
+        return acc
+    }
+
+    /**
+     * Writes the blur of [src] into [dst] from [start] to [end], with the samples on both sides of each at the offsets [before]
+     * and [after]. Whole rows at a time, two pairs in one go, is what compilers turn into code that handles several pixels at once.
+     */
+    private inline fun addPairs(src: FloatArray, dst: FloatArray, start: Int, end: Int, kernel: FloatArray, before: (Int) -> Int, after: (Int) -> Int) {
+        val r = kernel.size / 2
+        val middle = kernel[r]
+        for (i in start until end) dst[i] = middle * src[i]
+        var t = 1
+        while (t + 1 <= r) {
+            val k0 = kernel[r + t]
+            val k1 = kernel[r + t + 1]
+            val a0 = before(t)
+            val b0 = after(t)
+            val a1 = before(t + 1)
+            val b1 = after(t + 1)
+            for (i in start until end) dst[i] += k0 * (src[i + a0] + src[i + b0]) + k1 * (src[i + a1] + src[i + b1])
+            t += 2
+        }
+        if (t <= r) {
+            val k0 = kernel[r + t]
+            val a0 = before(t)
+            val b0 = after(t)
+            for (i in start until end) dst[i] += k0 * (src[i + a0] + src[i + b0])
         }
     }
 }

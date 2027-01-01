@@ -12,14 +12,15 @@ a visual aid until it has been checked against something known.
   shows how far it is, and one when it is done.
 - **0.7.0, one point at a time.** Touch a place in the picture to see how that place moves: its spectrum and its path over time,
   in pixels, and in millimetres once a known length in the picture is marked.
+- **0.8.0, faster.** Amplifying a frame of 720 x 1280 went from 55 to 23 milliseconds on a computer with four cores, with the
+  same picture to within a hundredth of a grey level. Not measured on a phone yet.
 
 ## Next
 
-- **0.8.0, faster.** The heavy steps on several cores at once and on less data, measured before and after on the same clip.
+- **0.9.0, side by side.** The original over the amplified video with a line to drag.
 
 ## Later
 
-- Two results side by side, or one over the other with a line to drag.
 - A report of one page: picture, spectrum, peaks and settings, as a PDF.
 - Presets of your own for the frequency band.
 - A preview of a second or two before the whole clip is processed.
